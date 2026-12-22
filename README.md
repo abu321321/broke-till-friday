@@ -91,7 +91,7 @@ The client tries them in order and moves on when one is busy (HTTP 429) or slow.
 **Balance was tested by simulating thousands of runs:**
 - A careful player wins about 88–93% of the time.
 - A random player wins about 20–45%.
-- Always ordering Grab, or cooking every single day, always loses. That is the lesson: balance.
+- Always taking the cheapest daily option wins only about 17–26% of the time, and always paying for the easy one about 62–74%, even with good choices on the event cards. Mixing them is safer. That is the lesson: balance.
 
 ## Tech
 
