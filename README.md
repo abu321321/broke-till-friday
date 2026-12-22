@@ -3,7 +3,7 @@
 **Survive one month as an international student, wherever you study.** It started in Penang, and now it works in 11 study cities, each with its own currency.
 Daily costs, friends, and the surprises nobody budgets for: visa renewal, a hospital visit, a dead laptop.
 
-▶️ **Play:** https://broke-till-friday.vercel.app
+▶️ **Play:** https://broketillfriday.app (backup: https://broke-till-friday.vercel.app)
 👥 **Team FENIX:** Bekhzodbek Akhmadaliev · Salma Gulzari
 🏁 Built in 6 hours for **LARPATHON** (22 Dec 2026)
 
