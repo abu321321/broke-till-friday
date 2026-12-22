@@ -21,6 +21,7 @@ export type Choice = {
 
 export type GameEvent = {
   id?: string; // deck card id, so a card is not repeated
+  theme?: string; // what the card is about (see THEMES), so the same topic isn't served again and again
   day: number;
   kind: "daily" | "social" | "shock";
   title: string;

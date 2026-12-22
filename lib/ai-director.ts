@@ -14,6 +14,7 @@ const served = new Map<number, GameEvent>();
 const advice = new Map<ShockId, Choice[]>();
 const adviceAsked = new Set<ShockId>();
 const usedTitles: string[] = [];
+const recentThemes: string[] = []; // newest last
 
 const keyOf = (g: Game) => g.runId;
 
@@ -29,6 +30,7 @@ function sync(g: Game) {
   advice.clear();
   adviceAsked.clear();
   usedTitles.length = 0;
+  recentThemes.length = 0;
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -41,7 +43,7 @@ function refill(g: Game) {
   if (inflight || queue.length >= 2 || g.day < pauseUntilDay || g.day >= 30) return;
   inflight = true;
   const key = gameKey;
-  post<{ cards?: GameEvent[] }>("/api/event", snapshot(g, usedTitles))
+  post<{ cards?: GameEvent[] }>("/api/event", snapshot(g, usedTitles, recentThemes))
     .then((d) => {
       if (key !== gameKey) return;
       const seen = new Set([...usedTitles, ...queue.map((c) => c.title)].map((t) => t.toLowerCase()));
@@ -61,7 +63,7 @@ function askAdvice(g: Game, id: ShockId) {
   if (adviceAsked.has(id)) return;
   adviceAsked.add(id);
   const key = gameKey;
-  post<{ plans?: Choice[] }>("/api/advise", { state: snapshot(g, usedTitles), shock: id })
+  post<{ plans?: Choice[] }>("/api/advise", { state: snapshot(g, usedTitles, recentThemes), shock: id })
     .then((d) => {
       if (key === gameKey && d.plans?.length) advice.set(id, d.plans);
     })
@@ -78,10 +80,15 @@ export function nextCard(g: Game, fallback: (g: Game) => GameEvent): GameEvent {
   sync(g);
   const already = served.get(g.day);
   if (already) return already;
-  const ai = queue.shift();
-  const card = ai ? { ...ai, day: g.day } : fallback(g);
+  // Prefer a card whose topic wasn't served in the last two days.
+  const fresh = (c: GameEvent) => !c.theme || !recentThemes.slice(-2).includes(c.theme);
+  const at = queue.findIndex(fresh);
+  const ai = at >= 0 ? queue.splice(at, 1)[0] : queue.shift();
+  let card = ai ? { ...ai, day: g.day } : fallback(g);
+  for (let tries = 0; !ai && !fresh(card) && tries < 6; tries++) card = fallback(g);
   served.set(g.day, card);
   usedTitles.push(card.title);
+  if (card.theme) recentThemes.push(card.theme);
   refill(g);
   prefetchAdvice(g);
   return card;

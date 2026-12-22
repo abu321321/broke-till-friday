@@ -18,9 +18,10 @@ export type Snapshot = {
   debts: { day: number; amount: number }[];
   recent: string[]; // newest first, a few lines of the game log
   usedTitles: string[]; // cards already seen, so the AI doesn't repeat them
+  recentThemes: string[]; // themes of the last cards, newest last
 };
 
-export function snapshot(g: Game, usedTitles: string[]): Snapshot {
+export function snapshot(g: Game, usedTitles: string[], recentThemes: string[] = []): Snapshot {
   return {
     place: g.place,
     day: g.day,
@@ -35,6 +36,7 @@ export function snapshot(g: Game, usedTitles: string[]): Snapshot {
     debts: g.debts.map((d) => ({ day: d.day, amount: d.amount })),
     recent: g.log.slice(0, 6),
     usedTitles: usedTitles.slice(-20),
+    recentThemes: recentThemes.slice(-6),
   };
 }
 
@@ -67,6 +69,7 @@ export function readSnapshot(raw: unknown): Snapshot {
     debts,
     recent: strings(r.recent, 6),
     usedTitles: strings(r.usedTitles, 20),
+    recentThemes: strings(r.recentThemes, 6),
   };
 }
 

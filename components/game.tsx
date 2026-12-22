@@ -6,7 +6,7 @@ import CoachReport from "@/components/coach-report";
 import { play } from "@/components/sound";
 import { DAYS } from "@/lib/budget";
 import { pickDeckEvent } from "@/lib/deck";
-import { busFare, chooseEvent, chooseMeal, mealsFor, newGame, score, type Game as GameState } from "@/lib/engine";
+import { busFare, chooseEvent, chooseMeal, MEAL_PLAN_DAYS, mealsFor, newGame, score, type Game as GameState } from "@/lib/engine";
 import { formatMoney, placeById } from "@/lib/places";
 import type { BudgetPlan, Choice, Effects } from "@/lib/types";
 
@@ -130,7 +130,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
     setG((cur) => {
       if (cur.status !== "playing") return cur;
       if (cur.phase === "meal") return chooseMeal(cur, index, pickDeckEvent);
-      if (cur.phase === "event" && cur.event && index < cur.event.choices.length) return chooseEvent(cur, index);
+      if (cur.phase === "event" && cur.event && index < cur.event.choices.length) return chooseEvent(cur, index, pickDeckEvent);
       return cur;
     });
     setTimeout(() => (busy.current = false), 250);
@@ -239,7 +239,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
         key={eventKey}
         alarm={shock}
         className={shock ? "animate-shake" : "animate-settle"}
-        left={g.phase === "meal" ? "Breakfast and lunch" : shock ? "Emergency" : g.event?.kind === "social" ? "Social" : "Daily life"}
+        left={g.phase === "meal" ? `Meal plan, days ${g.day}–${Math.min(DAYS, g.day + MEAL_PLAN_DAYS - 1)}` : shock ? "Emergency" : g.event?.kind === "social" ? "Social" : "Daily life"}
         right={`Bus ${rm(busFare(g))} a day`}
       >
         <div className="gap-7 sm:flex">
@@ -254,8 +254,8 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
           <div className="min-w-0 flex-1">
             {g.phase === "meal" ? (
               <>
-                <h2 className="text-2xl leading-tight font-bold">What are you eating today?</h2>
-                <p className="mt-2 text-soft">Your plan says about {rm(plan.dailyBudget)} a day. Food is the biggest part.</p>
+                <h2 className="text-2xl leading-tight font-bold">How will you eat for the next {Math.min(MEAL_PLAN_DAYS, DAYS - g.day + 1)} days?</h2>
+                <p className="mt-2 text-soft">Your plan says about {rm(plan.dailyBudget)} a day. Each option repeats every day until the next plan.</p>
                 <div className="mt-4 grid gap-3">
                   {meals.map((m, i) => (
                     <ChoiceButton key={m.label} choice={m} index={i} onPick={() => pick(i)} rm={rm} />

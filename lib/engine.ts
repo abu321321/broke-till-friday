@@ -23,6 +23,8 @@ export type Game = Stats & {
   savings: number; // set aside at the start; counts toward the score
   spent: number; // total spent this month, local currency
   debts: Debt[];
+  mealPlan: number | null; // meal index chosen for the current 3-day block
+  mealPlanUntil: number; // last day of that block
   shocks: { day: number; id: ShockId }[];
   log: string[]; // newest first
   event: GameEvent | null;
@@ -32,6 +34,8 @@ export type Game = Stats & {
 };
 
 export const BUS_FARE = 1.4;
+/** Meals are planned for this many days at a time, so the same question isn't asked every day. */
+export const MEAL_PLAN_DAYS = 3;
 const SLEEP_ENERGY = 8;
 const DAILY_STRESS = 2;
 
@@ -184,6 +188,8 @@ export function newGame(plan: BudgetPlan): Game {
     energy: 80,
     spent: 0,
     debts: [],
+    mealPlan: null,
+    mealPlanUntil: 0,
     shocks: [
       { day: randInt(11, 14), id: "visa" },
       { day: randInt(19, 24), id: second },
@@ -273,8 +279,20 @@ export function checkStatus(g: Game): Game {
 export function chooseMeal(g: Game, index: number, pickEvent: (g: Game) => GameEvent): Game {
   const meal = mealsFor(g)[index];
   let next = applyEffects(g, meal.effects);
-  next = { ...next, lastNote: meal.note ?? null, log: [`${meal.label.replace(/^\W+/, "")}.`, ...next.log] };
-  next = checkStatus(next);
+  const until = Math.min(DAYS, g.day + MEAL_PLAN_DAYS - 1);
+  next = {
+    ...next,
+    mealPlan: index,
+    mealPlanUntil: until,
+    lastNote: meal.note ?? null,
+    log: [`Meal plan until day ${until}: ${meal.label.replace(/^\W+/, "")}.`, ...next.log],
+  };
+  return toEvent(next, pickEvent);
+}
+
+/** After the meal: today's shock, a forced hospital visit, or an event card. */
+function toEvent(g: Game, pickEvent: (g: Game) => GameEvent): Game {
+  const next = checkStatus(g);
   if (next.status !== "playing") return next;
 
   // Exhaustion forces a hospital visit.
@@ -287,7 +305,7 @@ export function chooseMeal(g: Game, index: number, pickEvent: (g: Game) => GameE
 }
 
 /** Player picked a choice on the event card. Then night falls and the next day starts. */
-export function chooseEvent(g: Game, index: number): Game {
+export function chooseEvent(g: Game, index: number, pickEvent?: (g: Game) => GameEvent): Game {
   if (!g.event) return g;
   const choice = g.event.choices[index];
   let next = applyEffects(g, choice.effects);
@@ -301,11 +319,11 @@ export function chooseEvent(g: Game, index: number): Game {
   next = { ...next, debts, log, lastNote: choice.note ?? null, deckUsed: g.event.id ? [...g.deckUsed, g.event.id] : g.deckUsed };
   next = checkStatus(next);
   if (next.status !== "playing") return next;
-  return startDay({ ...next, day: next.day + 1, event: null });
+  return startDay({ ...next, day: next.day + 1, event: null }, pickEvent);
 }
 
-/** Night and morning: sleep, daily stress, bus fare, debts that fall due. */
-function startDay(g: Game): Game {
+/** Night and morning: sleep, daily stress, bus fare, debts that fall due, then the planned meal. */
+function startDay(g: Game, pickEvent?: (g: Game) => GameEvent): Game {
   if (g.day > DAYS) return checkStatus(g);
   let next = applyEffects(g, { energy: SLEEP_ENERGY, stress: DAILY_STRESS, money: -busFare(g) });
   const due = next.debts.filter((d) => d.day === next.day);
@@ -314,7 +332,15 @@ function startDay(g: Game): Game {
     next = { ...next, log: [`Instalment due: ${fm(g, d.amount)} for ${d.label.replace(/^\W+/, "")}.`, ...next.log] };
   }
   next = { ...next, debts: next.debts.filter((d) => d.day !== next.day), phase: "meal", lastDelta: null };
-  return checkStatus(next);
+  next = checkStatus(next);
+  // Inside a meal plan: eat the planned meal and go straight to today's card.
+  if (next.status === "playing" && pickEvent && next.mealPlan !== null && next.day <= next.mealPlanUntil) {
+    const meal = mealsFor(next)[next.mealPlan];
+    next = applyEffects(next, meal.effects);
+    next = { ...next, log: [`${meal.label.replace(/^\W+/, "")} (meal plan).`, ...next.log] };
+    return toEvent(next, pickEvent);
+  }
+  return next;
 }
 
 /** Final score: money kept matters most, stress costs points. */
