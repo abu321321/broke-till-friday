@@ -1,6 +1,6 @@
 # Broke Till Friday 💸
 
-**Survive one month as an international student in Penang.**
+**Survive one month as an international student, wherever you study.** It started in Penang, and now it works in 11 study cities, each with its own currency.
 Daily costs, friends, and the surprises nobody budgets for: visa renewal, a hospital visit, a dead laptop.
 
 ▶️ **Play:** https://broke-till-friday.vercel.app
@@ -28,7 +28,24 @@ laptop dies before a deadline. Without savings, one surprise breaks the whole mo
 | **Shocks** | Visa renewal, KMC, broken laptop | Pay from the fund, earn extra, or ask to pay in instalments |
 | **Payday (day 30)** | Did you make it? | Score, stars, and an AI coach's review of your month |
 
-**The twist:** the game is never the same twice, because an AI writes it around *your* money.
+**The twist:** the game is never the same twice, because an AI writes it around *your* money and *your* city.
+
+## Play anywhere
+
+Pick where you study. The currency, prices, foods, delivery apps, visa office and the AI's stories all follow:
+
+| | | |
+|---|---|---|
+| 🇲🇾 Penang (MYR) | 🇬🇧 London (GBP) | 🇺🇸 New York (USD) |
+| 🇩🇪 Berlin (EUR) | 🇦🇺 Melbourne (AUD) | 🇨🇦 Toronto (CAD) |
+| 🇯🇵 Tokyo (JPY) | 🇰🇷 Seoul (KRW) | 🇹🇷 Istanbul (TRY) |
+| 🇮🇳 Bangalore (INR) | 🇦🇪 Dubai (AED) | |
+
+Some examples:
+- **Seoul:** chimaek with friends, Baemin, ARC renewal.
+- **London:** a chippy, Deliveroo, a visa extension plus the Immigration Health Surcharge.
+
+The engine converts its base prices with a local price factor, so the game stays balanced in every currency. A careful player wins about 90–97% in every city.
 
 ## Where the AI is (it runs the game, not a side chat)
 
