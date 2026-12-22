@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import CalendarSheet from "@/components/calendar-sheet";
+import { play } from "@/components/sound";
 import { DAYS } from "@/lib/budget";
 import { pickDeckEvent } from "@/lib/deck";
 import { busFare, chooseEvent, chooseMeal, mealsFor, newGame, score, type Game as GameState } from "@/lib/engine";
@@ -10,20 +12,22 @@ const EVENT_SECONDS = 35;
 
 const rm = (n: number) => `RM ${n.toLocaleString("en-MY", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
-function Chips({ e }: { e: Effects }) {
+/** Card text without emoji: the words carry the meaning, in the same typeface as the rest. */
+const plain = (text: string) => text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").replace(/\s+/g, " ").trim();
+
+const signed = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
+
+function EffectList({ e }: { e: Effects }) {
   const items: { text: string; good: boolean }[] = [];
   if (e.money) items.push({ text: `${e.money > 0 ? "+" : "−"}${rm(Math.abs(e.money))}`, good: e.money > 0 });
   if (e.fund) items.push({ text: `Fund ${e.fund > 0 ? "+" : "−"}${rm(Math.abs(e.fund))}`, good: e.fund > 0 });
-  if (e.energy) items.push({ text: `⚡ ${e.energy > 0 ? "+" : ""}${e.energy}`, good: e.energy > 0 });
-  if (e.stress) items.push({ text: `😣 ${e.stress > 0 ? "+" : ""}${e.stress}`, good: e.stress < 0 });
-  if (!items.length) return <span className="text-xs text-slate-500">no change</span>;
+  if (e.energy) items.push({ text: `Energy ${signed(e.energy)}`, good: e.energy > 0 });
+  if (e.stress) items.push({ text: `Stress ${signed(e.stress)}`, good: e.stress < 0 });
+  if (!items.length) return <span className="text-soft">No change</span>;
   return (
-    <span className="flex flex-wrap gap-1.5">
+    <span className="flex flex-wrap gap-x-4 gap-y-1">
       {items.map((i) => (
-        <span
-          key={i.text}
-          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${i.good ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}
-        >
+        <span key={i.text} className={`font-semibold whitespace-nowrap tabular-nums ${i.good ? "text-good" : "text-bad"}`}>
           {i.text}
         </span>
       ))}
@@ -31,39 +35,51 @@ function Chips({ e }: { e: Effects }) {
   );
 }
 
-function Bar({ label, value, color, danger }: { label: string; value: number; color: string; danger: boolean }) {
+function Meter({ label, value, color, danger }: { label: string; value: number; color: string; danger: boolean }) {
   return (
-    <div className={`rounded-2xl bg-slate-800/70 p-3 ${danger ? "ring-2 ring-rose-500/70" : ""}`}>
-      <div className="flex justify-between text-xs text-slate-400">
-        <span>{label}</span>
-        <span className={danger ? "font-bold text-rose-300" : "text-slate-200"}>{Math.round(value)}</span>
-      </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-950">
-        <div className={`h-full rounded-full ${color} transition-all duration-500`} style={{ width: `${value}%` }} />
+    <div>
+      <p className="text-soft">{label}</p>
+      <p className={`text-2xl font-bold tabular-nums ${danger ? "text-bad" : ""}`}>{Math.round(value)}</p>
+      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-well">
+        <div className={`h-full rounded-full ${color} transition-[width] duration-500`} style={{ width: `${value}%` }} />
       </div>
     </div>
   );
 }
 
-function ChoiceButton({ choice, index, onPick, disabled }: { choice: Choice; index: number; onPick: () => void; disabled: boolean }) {
+function ChoiceButton({ choice, index, onPick }: { choice: Choice; index: number; onPick: () => void }) {
   return (
     <button
       type="button"
       onClick={onPick}
-      disabled={disabled}
-      className="group w-full rounded-2xl border border-white/10 bg-slate-800/60 p-4 text-left transition hover:-translate-y-0.5 hover:border-amber-300/60 hover:bg-slate-800 disabled:pointer-events-none disabled:opacity-50"
+      className="flex w-full gap-4 press rounded-3xl bg-well px-5 py-3.5 text-left hover:bg-well-hover"
     >
-      <div className="flex items-start justify-between gap-3">
-        <span className="font-semibold text-slate-100">{choice.label}</span>
-        <kbd className="hidden rounded-md border border-white/15 px-1.5 text-xs text-slate-500 sm:inline">{index + 1}</kbd>
-      </div>
-      <div className="mt-2">
-        <Chips e={choice.effects} />
-      </div>
-      {choice.note && <p className="mt-2 text-xs text-slate-400">{choice.note}</p>}
+      <kbd className="hidden w-4 shrink-0 text-center font-sans text-lg leading-7 font-semibold text-soft sm:block">{index + 1}</kbd>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-6">
+          <span className="text-lg leading-7 font-semibold">{plain(choice.label)}</span>
+          <EffectList e={choice.effects} />
+        </span>
+        {choice.note && <span className="mt-1 block text-soft">{plain(choice.note)}</span>}
+      </span>
     </button>
   );
 }
+
+/** The sounds for one turn, worked out from what changed on screen. */
+function playTurn(before: GameState, now: GameState) {
+  if (now.status !== before.status) return play(now.status === "won" ? "win" : now.status === "playing" ? "page" : "lose");
+  play("tap");
+  const newDay = now.day !== before.day;
+  // The daily bus fare is charged overnight; it is not something the player just chose to buy.
+  const change = now.money + now.fund - before.money - before.fund + (newDay ? busFare(before) : 0);
+  if (Math.abs(change) >= 0.01) play(change > 0 ? "earn" : "spend", 0.05);
+  if (now.event?.kind === "shock" && now.event !== before.event) play("emergency", 0.3);
+  if (newDay) play("page", 0.22);
+}
+
+/** Seconds left at which the timer ticks: closer together as time runs out. */
+const TICKS = [4, 3, 2, 1.4, 0.9, 0.5, 0.2];
 
 /** Countdown for one event card. Remounted (by key) for each card; calls onExpire once at zero. */
 function EventTimer({ onExpire }: { onExpire: () => void }) {
@@ -74,9 +90,14 @@ function EventTimer({ onExpire }: { onExpire: () => void }) {
   }, [onExpire]);
   useEffect(() => {
     const end = Date.now() + EVENT_SECONDS * 1000;
+    let nextTick = 0;
     const t = setInterval(() => {
       const s = Math.max(0, (end - Date.now()) / 1000);
       setLeft(s);
+      if (s > 0 && s <= TICKS[nextTick]) {
+        play("tick");
+        while (s <= TICKS[nextTick]) nextTick++;
+      }
       if (s <= 0) {
         clearInterval(t);
         expire.current();
@@ -86,10 +107,10 @@ function EventTimer({ onExpire }: { onExpire: () => void }) {
   }, []);
   return (
     <div className="mt-4">
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-800" aria-hidden>
-        <div className={`h-full ${left < 4 ? "bg-rose-400" : "bg-amber-300"}`} style={{ width: `${(left / EVENT_SECONDS) * 100}%` }} />
+      <div className="h-2 overflow-hidden rounded-full bg-well" aria-hidden>
+        <div className={`h-full ${left < 4 ? "bg-meter-stress" : "bg-link"}`} style={{ width: `${(left / EVENT_SECONDS) * 100}%` }} />
       </div>
-      <p className="mt-2 text-xs text-slate-500">Decide in {Math.ceil(left)}s, or you go along with the first option.</p>
+      <p className="mt-2 text-soft tabular-nums">Decide in {Math.ceil(left)}s, or you go along with the first option.</p>
     </div>
   );
 }
@@ -109,6 +130,13 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
     });
     setTimeout(() => (busy.current = false), 250);
   }, []);
+
+  const heard = useRef(g);
+  useEffect(() => {
+    if (heard.current === g) return;
+    playTurn(heard.current, g);
+    heard.current = g;
+  }, [g]);
 
   // Timer on ordinary event cards (not on shocks): when it runs out, the first choice happens.
   const timed = g.phase === "event" && g.event?.kind !== "shock";
@@ -131,44 +159,48 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
   if (g.status !== "playing") {
     const { points, stars } = score(g);
     const won = g.status === "won";
-    const headline = won ? "You made it to payday! 🎉" : g.status === "broke" ? "Broke. 💸" : "Burnout. 🔥";
+    const headline = won ? "You made it to payday!" : g.status === "broke" ? "Broke." : "Burnout.";
     const sub = won
       ? `You survived ${DAYS} days in Penang.`
       : g.status === "broke"
         ? `Your wallet and emergency fund ran dry on day ${g.day}.`
         : `Stress hit 100 on day ${g.day}. Money isn't the only thing you have to budget.`;
     return (
-      <section className="mx-auto w-full max-w-xl rounded-3xl border border-white/10 bg-slate-900/80 p-8 text-center text-slate-100 shadow-2xl">
-        <h2 className="text-3xl font-black">{headline}</h2>
-        <p className="mt-2 text-slate-400">{sub}</p>
-        {won && (
-          <p className="mt-4 text-4xl" aria-label={`${stars} of 3 stars`}>
-            {"★".repeat(stars)}
-            <span className="text-slate-700">{"★".repeat(3 - stars)}</span>
-          </p>
-        )}
-        <div className="mt-6 grid grid-cols-2 gap-3 text-left sm:grid-cols-4">
-          {[
-            ["Wallet", rm(Math.max(0, g.money))],
-            ["Emergency fund", rm(g.fund)],
-            ["Savings", rm(g.savings)],
-            ["Spent", rm(g.spent)],
-          ].map(([k, v]) => (
-            <div key={k} className="rounded-2xl bg-slate-800/70 p-3">
-              <p className="text-xs text-slate-400">{k}</p>
-              <p className="font-bold">{v}</p>
-            </div>
-          ))}
-        </div>
-        {won && <p className="mt-4 text-lg font-semibold text-amber-300">{points} points</p>}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button onClick={() => setG(newGame(plan))} className="flex-1 rounded-2xl bg-amber-400 px-5 py-3 font-semibold text-slate-950 hover:bg-amber-300">
-            Play this month again
-          </button>
-          <button onClick={onExit} className="rounded-2xl border border-white/15 px-5 py-3 text-sm text-slate-300 hover:bg-white/5">
-            New budget
-          </button>
-        </div>
+      <section className="mx-auto w-full max-w-3xl">
+        <CalendarSheet left={won ? "Payday" : `Day ${g.day}`} right={`${DAYS}-day month`} alarm={!won}>
+          <h2 className="text-4xl leading-tight font-bold tracking-tight sm:text-5xl">{headline}</h2>
+          <p className="mt-3 max-w-[60ch] text-lg">{sub}</p>
+          {won && (
+            <p className="mt-4 text-xl font-semibold">
+              {points} points, {stars} of 3 stars
+            </p>
+          )}
+          <dl className="mt-6 divide-y divide-line border-y border-line">
+            {[
+              ["Wallet", rm(Math.max(0, g.money))],
+              ["Emergency fund", rm(g.fund)],
+              ["Savings", rm(g.savings)],
+              ["Spent", rm(g.spent)],
+            ].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-4 py-3 text-lg">
+                <dt>{k}</dt>
+                <dd className="font-bold tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => setG(newGame(plan))}
+              className="flex-1 press rounded-full bg-action px-6 py-3 text-lg font-semibold text-action-ink hover:bg-action-hover"
+            >
+              Play this month again
+            </button>
+            <button type="button" onClick={onExit} className="press rounded-full bg-well px-6 py-3 font-semibold hover:bg-well-hover">
+              New budget
+            </button>
+          </div>
+        </CalendarSheet>
       </section>
     );
   }
@@ -177,82 +209,81 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
   const shock = g.event?.kind === "shock";
 
   return (
-    <section className={`mx-auto w-full max-w-2xl space-y-4 text-slate-100 transition`}>
-      {/* Calendar */}
-      <div className="flex gap-1" aria-label={`Day ${g.day} of ${DAYS}`}>
-        {Array.from({ length: DAYS }, (_, i) => i + 1).map((d) => (
-          <div
-            key={d}
-            className={`h-2 flex-1 rounded-full ${d < g.day ? "bg-amber-400/70" : d === g.day ? "bg-amber-300 shadow-[0_0_8px] shadow-amber-300" : "bg-slate-800"}`}
-          />
-        ))}
-      </div>
-
+    <section className="mx-auto w-full max-w-3xl space-y-4">
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className={`rounded-2xl bg-slate-800/70 p-3 ${tight ? "ring-2 ring-rose-500/70" : ""}`}>
-          <p className="text-xs text-slate-400">Wallet</p>
-          <p className="text-xl font-bold">{rm(g.money)}</p>
-          <p className={`text-xs ${tight ? "text-rose-300" : "text-slate-500"}`}>{rm(Math.round(perDay * 100) / 100)}/day left</p>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 glass rounded-[2rem] p-5 sm:grid-cols-4 sm:px-7">
+        <div>
+          <p className="text-soft">Wallet</p>
+          <p className={`text-2xl font-bold tabular-nums ${tight ? "text-bad" : ""}`}>{rm(g.money)}</p>
+          <p className={`text-sm tabular-nums ${tight ? "font-semibold text-bad" : "text-soft"}`}>
+            {rm(Math.round(perDay * 100) / 100)} a day left
+          </p>
         </div>
-        <div className="rounded-2xl bg-slate-800/70 p-3">
-          <p className="text-xs text-slate-400">Emergency fund</p>
-          <p className="text-xl font-bold text-emerald-300">{rm(g.fund)}</p>
-          <p className="text-xs text-slate-500">for visa, KMC…</p>
+        <div>
+          <p className="text-soft">Emergency fund</p>
+          <p className="text-2xl font-bold tabular-nums">{rm(g.fund)}</p>
+          <p className="text-sm text-soft">For visa, KMC</p>
         </div>
-        <Bar label="😣 Stress" value={g.stress} color="bg-rose-400" danger={g.stress >= 75} />
-        <Bar label="⚡ Energy" value={g.energy} color="bg-sky-400" danger={g.energy <= 20} />
+        <Meter label="Stress" value={g.stress} color="bg-meter-stress" danger={g.stress >= 75} />
+        <Meter label="Energy" value={g.energy} color="bg-meter-energy" danger={g.energy <= 20} />
       </div>
 
-      {/* Main card */}
-      <div
+      {/* Today's calendar page */}
+      <CalendarSheet
         key={eventKey}
-        className={`${shock ? "animate-shake" : "animate-rise"} rounded-3xl border p-5 shadow-2xl sm:p-6 ${shock ? "border-rose-500/50 bg-rose-950/50" : "border-white/10 bg-slate-900/80"}`}
+        alarm={shock}
+        className={shock ? "animate-shake" : "animate-settle"}
+        left={g.phase === "meal" ? "Breakfast and lunch" : shock ? "Emergency" : g.event?.kind === "social" ? "Social" : "Daily life"}
+        right={`Bus ${rm(busFare(g))} a day`}
       >
-        <div className="flex items-center justify-between text-xs uppercase tracking-[0.2em]">
-          <span className={shock ? "font-bold text-rose-300" : "text-amber-300"}>
-            Day {g.day} · {g.phase === "meal" ? "Breakfast & lunch" : shock ? "Emergency" : g.event?.kind === "social" ? "Social" : "Daily life"}
-          </span>
-          <span className="text-slate-500">Bus {rm(busFare(g))}/day</span>
-        </div>
+        <div className="gap-7 sm:flex">
+          <p className="mb-4 flex items-center gap-3 sm:mb-0 sm:block sm:shrink-0 sm:text-center">
+            <span className="day-tile">
+              <span className="block text-base leading-5 font-semibold text-[#c4161f]">Day </span>
+              <span className="block text-5xl leading-none font-medium tracking-tight tabular-nums">{g.day}</span>
+            </span>
+            <span className="text-soft sm:mt-2 sm:block">of {DAYS} days</span>
+          </p>
 
-        {g.phase === "meal" ? (
-          <>
-            <h2 className="mt-3 text-2xl font-bold">What are you eating today?</h2>
-            <p className="mt-1 text-sm text-slate-400">Your plan says about {rm(plan.dailyBudget)} a day. Food is the biggest part.</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              {meals.map((m, i) => (
-                <ChoiceButton key={m.label} choice={m} index={i} onPick={() => pick(i)} disabled={false} />
-              ))}
-            </div>
-          </>
-        ) : g.event ? (
-          <>
-            <h2 className="mt-3 text-2xl font-bold">{g.event.title}</h2>
-            <p className="mt-2 text-slate-300">{g.event.story}</p>
-            {shock && g.event.cost !== undefined && (
-              <p className="mt-3 inline-block rounded-full bg-rose-500/20 px-3 py-1 text-sm font-bold text-rose-200">
-                Cost: {rm(g.event.cost)} · Fund has {rm(g.fund)}
-              </p>
-            )}
-            {timed && <EventTimer key={eventKey} onExpire={() => pick(0)} />}
-            <div className="mt-4 grid gap-3">
-              {g.event.choices.map((c, i) => (
-                <ChoiceButton key={c.label} choice={c} index={i} onPick={() => pick(i)} disabled={false} />
-              ))}
-            </div>
-          </>
-        ) : null}
-      </div>
+          <div className="min-w-0 flex-1">
+            {g.phase === "meal" ? (
+              <>
+                <h2 className="text-2xl leading-tight font-bold">What are you eating today?</h2>
+                <p className="mt-2 text-soft">Your plan says about {rm(plan.dailyBudget)} a day. Food is the biggest part.</p>
+                <div className="mt-4 grid gap-3">
+                  {meals.map((m, i) => (
+                    <ChoiceButton key={m.label} choice={m} index={i} onPick={() => pick(i)} />
+                  ))}
+                </div>
+              </>
+            ) : g.event ? (
+              <>
+                <h2 className="text-2xl leading-tight font-bold">{plain(g.event.title)}</h2>
+                <p className="mt-2 text-lg">{plain(g.event.story)}</p>
+                {shock && g.event.cost !== undefined && (
+                  <p className="mt-3 text-lg font-bold text-bad">
+                    It costs {rm(g.event.cost)}. Your fund has {rm(g.fund)}.
+                  </p>
+                )}
+                {timed && <EventTimer key={eventKey} onExpire={() => pick(0)} />}
+                <div className="mt-4 grid gap-3">
+                  {g.event.choices.map((c, i) => (
+                    <ChoiceButton key={c.label} choice={c} index={i} onPick={() => pick(i)} />
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </CalendarSheet>
 
       {/* What just happened */}
-      <div className="rounded-2xl bg-slate-900/60 p-4 text-sm">
-        {g.lastNote && <p className="mb-2 text-amber-200">{g.lastNote}</p>}
-        <ul className="space-y-1 text-slate-400">
+      <div className="glass rounded-[2rem] p-5 sm:px-7">
+        <h3 className="font-bold">What just happened</h3>
+        {g.lastNote && <p className="mt-1">{plain(g.lastNote)}</p>}
+        <ul className="mt-1 space-y-1 text-soft">
           {g.log.slice(0, 4).map((l, i) => (
-            <li key={`${i}-${l}`} className={i === 0 ? "text-slate-200" : ""}>
-              {l}
-            </li>
+            <li key={`${i}-${l}`}>{plain(l)}</li>
           ))}
         </ul>
       </div>

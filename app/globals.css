@@ -1,23 +1,153 @@
 @import "tailwindcss";
 
+/* Bright: glass over Penang by day. Dark: the same view at night. */
 :root {
-  --background: #020617;
-  --foreground: #e2e8f0;
+  color-scheme: light;
+  --sky-top: #8ec5f0;
+  --sky-mid: #c9e4f6;
+  --sky-low: #ffe0c7;
+  --sun: #fff3c4;
+  --hill-far: #9cc9bf;
+  --hill-near: #74b0a2;
+  --sea-far: #a5d8e6;
+  --sea-near: #6db4d6;
+  --bridge: #f7fbff;
+  --lamp: transparent;
+
+  --glass: rgb(255 255 255 / 0.58);
+  --glass-alarm: rgb(255 226 222 / 0.72);
+  --glass-solid: #f1f6fa;
+  --glass-edge: rgb(255 255 255 / 0.85);
+  --glass-shine: rgb(255 255 255 / 0.95);
+  --glass-shadow: rgb(20 60 95 / 0.18);
+
+  --well: rgb(255 255 255 / 0.55);
+  --well-hover: rgb(255 255 255 / 0.85);
+  --line: rgb(11 27 43 / 0.18);
+  --ink: #0b1b2b;
+  --soft: #2b3d4e;
+  --link: #0a4fa8;
+  --bad: #a3121c;
+  --good: #0b5730;
+  --meter-stress: #d93a32;
+  --meter-energy: #1677d2;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --sky-top: #0a1233;
+  --sky-mid: #25306b;
+  --sky-low: #6a4470;
+  --sun: #6470a6;
+  --hill-far: #232c5e;
+  --hill-near: #141c42;
+  --sea-far: #2f3a76;
+  --sea-near: #0d1638;
+  --bridge: #5f6ba2;
+  --lamp: #ffd68a;
+
+  --glass: rgb(17 24 52 / 0.68);
+  --glass-alarm: rgb(82 20 38 / 0.72);
+  --glass-solid: #18213f;
+  --glass-edge: rgb(255 255 255 / 0.2);
+  --glass-shine: rgb(255 255 255 / 0.38);
+  --glass-shadow: rgb(0 0 0 / 0.4);
+
+  --well: rgb(255 255 255 / 0.1);
+  --well-hover: rgb(255 255 255 / 0.15);
+  --line: rgb(255 255 255 / 0.2);
+  --ink: #ffffff;
+  --soft: #dbe2f3;
+  --link: #9fd0ff;
+  --bad: #ffbdb7;
+  --good: #9af2bb;
+  --meter-stress: #ff7a70;
+  --meter-energy: #6cbcff;
+}
+
+:root {
+  --action: #0a66d0;
+  --action-hover: #0858b5;
+  --action-ink: #ffffff;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --animate-rise: rise 0.35s ease-out;
+  --color-well: var(--well);
+  --color-well-hover: var(--well-hover);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-link: var(--link);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-ink: var(--action-ink);
+  --color-bad: var(--bad);
+  --color-good: var(--good);
+  --color-meter-stress: var(--meter-stress);
+  --color-meter-energy: var(--meter-energy);
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-inter), system-ui, sans-serif;
+  --animate-settle: settle 0.42s cubic-bezier(0.22, 1.25, 0.36, 1);
   --animate-shake: shake 0.5s ease-in-out;
 }
 
-@keyframes rise {
+/* The glass itself: blurred, more vivid view behind; bright top edge; soft shadow below. */
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow:
+    inset 0 1px 1px var(--glass-shine),
+    inset 0 -1px 1px var(--glass-edge),
+    0 12px 36px var(--glass-shadow);
+}
+
+.glass-alarm {
+  background: var(--glass-alarm);
+}
+
+/* Like the iPhone Calendar icon: solid white in both themes. */
+.day-tile {
+  display: block;
+  width: 6rem;
+  padding: 0.6rem 0 0.8rem;
+  border-radius: 1.5rem;
+  background: #ffffff;
+  color: #0b1b2b;
+  text-align: center;
+  box-shadow: 0 4px 14px var(--glass-shadow);
+}
+
+.press {
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1.4, 0.36, 1),
+    background-color 0.2s ease-out;
+}
+
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Solid panels when the browser has no blur, or the person asks for less transparency or more contrast. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--glass-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* A new card settles into place with a small spring. */
+@keyframes settle {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(10px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -41,14 +171,33 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise,
+  .animate-settle,
   .animate-shake {
     animation: none;
+  }
+  .press {
+    transition: none;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: var(--sky-mid);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, var(--font-inter), system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* The money field shows its focus ring on the whole pill instead. */
+input:focus-visible {
+  outline: none;
 }
