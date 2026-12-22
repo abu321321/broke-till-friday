@@ -23,7 +23,7 @@ function providers(): Provider[] {
       name: "gemini",
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
       key: process.env.GEMINI_API_KEY,
-      models: list(process.env.GEMINI_MODELS, ["gemini-2.5-flash", "gemini-2.5-flash-lite"]),
+      models: list(process.env.GEMINI_MODELS, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"]),
       extra: { reasoning_effort: "none" },
     },
     {
