@@ -69,7 +69,7 @@ function askAdvice(g: Game, id: ShockId) {
 }
 
 function prefetchAdvice(g: Game) {
-  for (const s of g.shocks) if (s.day > g.day && s.day - g.day <= 3) askAdvice(g, s.id);
+  for (const s of g.shocks) if (s.day > g.day && s.day - g.day <= 5) askAdvice(g, s.id);
   if (g.energy <= 30) askAdvice(g, "sick");
 }
 
