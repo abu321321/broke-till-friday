@@ -1,7 +1,8 @@
 // Built-in event cards. The AI Game Master writes new ones; these keep the game running
 // when the AI is slow or busy. The first choice is the default when the timer runs out.
 
-import type { Game } from "./engine";
+import { adviceFor, nextCard } from "./ai-director";
+import { setAdvisor, type Game } from "./engine";
 import type { GameEvent } from "./types";
 
 type Card = Omit<GameEvent, "day">;
@@ -179,9 +180,20 @@ export const DECK: Card[] = [
 ];
 
 /** Pick an unused card at random; reuse the deck if all have been seen. */
-export function pickDeckEvent(g: Game): GameEvent {
+export function pickFromDeck(g: Game): GameEvent {
   const fresh = DECK.filter((c) => !g.deckUsed.includes(c.id!));
   const pool = fresh.length ? fresh : DECK;
   const card = pool[Math.floor(Math.random() * pool.length)];
   return { ...card, day: g.day };
 }
+
+/**
+ * Today's card. In the browser the AI Game Master's cards come first (fetched ahead of time);
+ * the deck fills in whenever the AI has nothing ready. On the server (tests) it is deck only.
+ */
+export function pickDeckEvent(g: Game): GameEvent {
+  return typeof window === "undefined" ? pickFromDeck(g) : nextCard(g, pickFromDeck);
+}
+
+// Shock cards use the AI Crisis Advisor's plans when they are ready.
+if (typeof window !== "undefined") setAdvisor(adviceFor);

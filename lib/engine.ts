@@ -10,6 +10,7 @@ export type Phase = "meal" | "event" | "over";
 export type Debt = { day: number; amount: number; label: string };
 
 export type Game = Stats & {
+  runId: string; // new for every run
   day: number;
   phase: Phase;
   status: Status;
@@ -86,6 +87,16 @@ export function simulatePlan(g: Game, effects: Effects, extraDebt = 0): { surviv
   return { survives: money + fund >= 0 && margin >= 0, margin };
 }
 
+/** AI Crisis Advisor plans, set by the browser (lib/ai-director.ts). Null means "not ready". */
+let advisor: ((g: Game, id: ShockId) => Choice[] | null) | null = null;
+export function setAdvisor(fn: typeof advisor) {
+  advisor = fn;
+}
+
+export function shockInfo(id: ShockId) {
+  return SHOCKS[id];
+}
+
 /** The shock card, with recovery choices worked out from the player's real numbers. */
 export function shockEvent(g: Game, id: ShockId): GameEvent {
   const s = SHOCKS[id];
@@ -94,13 +105,26 @@ export function shockEvent(g: Game, id: ShockId): GameEvent {
   const rest = cost - fromFund;
   const choices: Choice[] = [];
 
-  const tag = (c: Choice, extraDebt = 0): Choice => {
+  const tag = (c: Choice, extraDebt = c.debt?.amount ?? 0): Choice => {
     const sim = simulatePlan(g, c.effects, extraDebt);
     return {
       ...c,
       note: `${c.note ?? ""} ${sim.survives ? `✅ Survives the month (RM ${sim.margin} spare)` : `⚠️ Short by RM ${-sim.margin} at survival spending`}`.trim(),
     };
   };
+
+  const aiPlans = advisor?.(g, id);
+  if (aiPlans?.length) {
+    return {
+      id: `ai-shock-${id}`,
+      day: g.day,
+      kind: "shock",
+      title: s.title,
+      story: `${s.story} Your AI advisor worked out these plans from your numbers.`,
+      cost,
+      choices: aiPlans.map((c) => tag(c)),
+    };
+  }
 
   if (rest === 0) {
     choices.push(tag({ label: `Pay RM ${cost} from the emergency fund`, effects: { fund: -cost, stress: 5 }, note: "This is exactly what the fund is for." }));
@@ -148,6 +172,7 @@ export function newGame(plan: BudgetPlan): Game {
   const wallet = plan.buckets.filter((b) => b.daily).reduce((s, b) => s + b.amount, 0);
   const second: ShockId = Math.random() < 0.5 ? "kmc" : "laptop";
   return {
+    runId: Math.random().toString(36).slice(2),
     day: 1,
     phase: "meal",
     status: "playing",
@@ -250,7 +275,9 @@ export function chooseMeal(g: Game, index: number, pickEvent: (g: Game) => GameE
   if (next.energy <= 0) return { ...next, phase: "event", event: shockEvent(next, "sick") };
   const shock = next.shocks.find((s) => s.day === next.day);
   if (shock) return { ...next, phase: "event", event: shockEvent(next, shock.id) };
-  return { ...next, phase: "event", event: scaleEvent(pickEvent(next), next.priceScale) };
+  const ev = pickEvent(next);
+  // AI cards are written for this player's price level already; deck cards are scaled.
+  return { ...next, phase: "event", event: ev.id?.startsWith("ai-") ? ev : scaleEvent(ev, next.priceScale) };
 }
 
 /** Player picked a choice on the event card. Then night falls and the next day starts. */
@@ -261,8 +288,8 @@ export function chooseEvent(g: Game, index: number): Game {
   const log = [`${g.event.title.replace(/^\W+/, "")}: ${choice.label}.`, ...next.log];
 
   // Instalment choices leave a debt for day 28.
-  const instalment = choice.label.match(/RM (\d+) on day 28/);
-  const debts = instalment ? [...next.debts, { day: 28, amount: Number(instalment[1]), label: g.event.title }] : next.debts;
+  const instalment = choice.debt ?? (choice.label.match(/RM (\d+) on day 28/) ? { day: 28, amount: Number(choice.label.match(/RM (\d+) on day 28/)![1]) } : null);
+  const debts = instalment ? [...next.debts, { ...instalment, label: g.event.title }] : next.debts;
   if (g.event.kind === "shock" && /exhaustion/.test(g.event.title)) next = { ...next, energy: Math.max(next.energy, 45) };
 
   next = { ...next, debts, log, lastNote: choice.note ?? null, deckUsed: g.event.id ? [...g.deckUsed, g.event.id] : g.deckUsed };

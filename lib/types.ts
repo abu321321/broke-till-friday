@@ -12,7 +12,12 @@ export type GameState = Stats & {
 
 export type Effects = Partial<Stats>; // deltas, e.g. { money: -12, stress: 5 }
 
-export type Choice = { label: string; effects: Effects; note?: string };
+export type Choice = {
+  label: string;
+  effects: Effects;
+  note?: string;
+  debt?: { day: number; amount: number }; // pay later, e.g. a visa fee instalment
+};
 
 export type GameEvent = {
   id?: string; // deck card id, so a card is not repeated

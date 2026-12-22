@@ -6,7 +6,7 @@ import { pickDeckEvent } from "@/lib/deck";
 import { busFare, chooseEvent, chooseMeal, mealsFor, newGame, score, type Game as GameState } from "@/lib/engine";
 import type { BudgetPlan, Choice, Effects } from "@/lib/types";
 
-const EVENT_SECONDS = 12;
+const EVENT_SECONDS = 35;
 
 const rm = (n: number) => `RM ${n.toLocaleString("en-MY", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
