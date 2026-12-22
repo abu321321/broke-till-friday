@@ -1,16 +1,20 @@
 // Server-only helper for OpenRouter. Tries models in order (best first) and returns the
 // first reply that parses as JSON and passes the caller's check.
 
+// Order checked on 22 Dec: the first three answered while the others were rate-limited upstream.
+// Busy models fail fast (HTTP 429), so a long list costs little.
 const DEFAULT_MODELS = [
-  "z-ai/glm-5.3:free",
   "nvidia/nemotron-3.5-super-vl:free",
+  "recursive/flint-v1.1:free",
+  "openrouter/free",
+  "z-ai/glm-5.3:free",
   "google/gemma-4-31b-it:free",
   "prime-intellect/intellect-4:free",
   "google/gemma-4-26b-a4b-it:free",
 ];
 
-const PER_MODEL_MS = 25_000;
-const TOTAL_MS = 55_000;
+const PER_MODEL_MS = 30_000;
+const TOTAL_MS = 58_000;
 
 export function models(): string[] {
   const fromEnv = process.env.AI_MODELS?.split(",").map((m) => m.trim()).filter(Boolean);
@@ -51,6 +55,7 @@ export async function askJson<T>(
           messages,
           response_format: { type: "json_object" },
           temperature: 0.7,
+          reasoning: { effort: "low", exclude: true },
         }),
         signal: AbortSignal.timeout(Math.min(PER_MODEL_MS, left)),
       });

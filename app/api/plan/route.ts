@@ -33,6 +33,8 @@ function checkPlan(raw: unknown): RawPlan {
   return { buckets, tips };
 }
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   let body: { allowance?: unknown } = {};
   try {
