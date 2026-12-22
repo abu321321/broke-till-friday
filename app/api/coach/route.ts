@@ -1,4 +1,4 @@
-import { askJson } from "@/lib/ai";
+import { askJson, fitText } from "@/lib/ai";
 import { formatMoney, placeById, type Place } from "@/lib/places";
 
 // AI Coach: reviews the whole month at the end of a run and turns it into real-life advice.
@@ -62,12 +62,12 @@ function readRun(raw: unknown): Run {
 }
 
 const list = (v: unknown, max: number) =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 220)).slice(0, max) : [];
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => fitText(x, 220)).slice(0, max) : [];
 
 function checkReport(raw: unknown) {
   const r = raw as Record<string, unknown>;
   if (typeof r?.verdict !== "string" || !r.verdict.trim()) throw new Error("verdict missing");
-  const report = { verdict: r.verdict.trim().slice(0, 300), wins: list(r.wins, 3), mistakes: list(r.mistakes, 3), tips: list(r.tips, 3) };
+  const report = { verdict: fitText(r.verdict, 300), wins: list(r.wins, 3), mistakes: list(r.mistakes, 3), tips: list(r.tips, 3) };
   if (!report.tips.length) throw new Error("tips missing");
   return report;
 }

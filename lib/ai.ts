@@ -100,6 +100,17 @@ export async function askJson<T>(
   throw new Error(`All models failed. ${errors.join("; ")}`);
 }
 
+/** Shorten AI text to `max` characters without cutting a word: whole sentences if possible, else "…". */
+export function fitText(text: string, max: number): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length <= max) return t;
+  const ends = [...t.matchAll(/[.!?]["')]*(?=\s)/g)].map((m) => m.index + m[0].length).filter((end) => end <= max);
+  const end = ends.at(-1) ?? 0;
+  if (end >= max * 0.4) return t.slice(0, end);
+  const head = t.slice(0, max);
+  return `${head.slice(0, head.lastIndexOf(" ")).replace(/[\s,;:.(–-]+$/, "")}…`;
+}
+
 /** Parse JSON even when the model wraps it in ``` fences or adds text around it. */
 export function parseJson(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "");

@@ -1,4 +1,4 @@
-import { askJson } from "@/lib/ai";
+import { askJson, fitText } from "@/lib/ai";
 import { describe, placeOf, readSnapshot, type Snapshot } from "@/lib/snapshot";
 import { THEMES } from "@/lib/deck";
 import type { Choice, GameEvent } from "@/lib/types";
@@ -57,7 +57,7 @@ function checkCards(s: Snapshot) {
         if (money) effects.money = money;
         if (stress) effects.stress = stress;
         if (energy) effects.energy = energy;
-        return [{ label: x.label.trim().slice(0, 70), effects, note: typeof x.note === "string" ? x.note.slice(0, 90) : undefined }];
+        return [{ label: fitText(x.label, 70), effects, note: typeof x.note === "string" ? fitText(x.note, 90) : undefined }];
       });
       if (choices.length < 2) continue;
       if (theme) seenThemes.add(theme);
@@ -66,8 +66,8 @@ function checkCards(s: Snapshot) {
         day: s.day,
         kind: card.kind === "social" ? "social" : "daily",
         theme,
-        title: card.title.trim().slice(0, 48),
-        story: card.story.trim().slice(0, 260),
+        title: fitText(card.title, 48),
+        story: fitText(card.story, 260),
         choices,
       });
     }

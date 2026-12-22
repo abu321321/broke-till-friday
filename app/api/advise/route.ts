@@ -1,4 +1,4 @@
-import { askJson, type AiMessage } from "@/lib/ai";
+import { askJson, fitText, type AiMessage } from "@/lib/ai";
 import { shockCost, shockInfo, simulatePlan, type Game, type ShockId } from "@/lib/engine";
 import { formatMoney } from "@/lib/places";
 import { describe, placeOf, readSnapshot, type Snapshot } from "@/lib/snapshot";
@@ -18,13 +18,14 @@ A sudden cost just hit. Propose exactly 3 different, realistic recovery plans fo
 Levers you can combine in each plan (all amounts in the local currency, whole numbers):
 - fromFund: pay from the emergency fund (at most what the fund holds)
 - fromWallet: pay from this month's wallet (the student must still eat until day 30)
-- defer: pay part later as an instalment, with deferDay (5 or more days from now, at most day 29); some offices and repair shops allow this, clinics rarely
+- defer: pay part later as an instalment (at most 60% of the cost), with deferDay (5 or more days from now, at most day 29); some offices and repair shops allow this, clinics rarely
 - extraIncome: extra money earned now (tutoring, café shifts, selling something); costs energy: energyCost >= extraIncome / 3
 - stress: how stressful the plan feels (-5..+20)
 fromFund + fromWallet + defer must equal the full cost. The numbers must match what the steps say.
 The next allowance only arrives after day 30, so never say money comes "when the allowance arrives".
 The game will run simulate_plan on every plan: it checks the student can still reach day 30 cooking at home every day.
-Give each plan a short title and 2-3 concrete steps, specific to the student's city (second person).
+Give each plan a short title and 2 concrete steps, specific to the student's city (second person).
+Each step is one complete sentence of at most 15 words.
 Reply with JSON only:
 {"plans":[{"title":"...","steps":["...","..."],"fromFund":0,"fromWallet":0,"defer":0,"deferDay":0,"extraIncome":0,"energyCost":0,"stress":0}]}`;
 
@@ -63,10 +64,10 @@ function checkPlans(s: Snapshot, cost: number) {
       const steps = Array.isArray(x.steps) ? x.steps.filter((t): t is string => typeof t === "string").slice(0, 3) : [];
       out.push({
         choice: {
-          label: x.title.trim().slice(0, 70),
+          label: fitText(x.title, 70),
           effects,
           debt,
-          note: `${debt ? `Pay ${formatMoney(debt.amount, placeOf(s))} later, on day ${debt.day}. ` : ""}${steps.join(" ")}`.slice(0, 240),
+          note: fitText(`${debt ? `Pay ${formatMoney(debt.amount, placeOf(s))} later, on day ${debt.day}. ` : ""}${steps.map((t) => t.trim().replace(/([^.!?])$/, "$1.")).join(" ")}`, 260),
         },
         survives: sim.survives,
         margin: sim.margin,
