@@ -11,7 +11,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "Broke Till Friday",
-  description: "Survive a month as an international student in Penang, with an AI game master.",
+  description: "Survive a month as an international student anywhere in the world, with an AI game master.",
 };
 
 // Runs before the first paint, so a saved theme never flashes the wrong colours.

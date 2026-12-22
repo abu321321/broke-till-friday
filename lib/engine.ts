@@ -2,6 +2,7 @@
 // morning (pay debts, bus fare) → meal choice → event card → night (sleep, stress).
 
 import { DAYS } from "./budget";
+import { formatMoney, localize, placeById, priceStep } from "./places";
 import type { BudgetPlan, Choice, Effects, GameEvent, Stats } from "./types";
 
 export type Status = "playing" | "won" | "broke" | "burnout";
@@ -17,8 +18,10 @@ export type Game = Stats & {
   allowance: number;
   dailyBudget: number;
   priceScale: number; // everyday prices × this, see priceScaleFor
+  place: string; // Place id; money is in this place's currency
+  rate: number; // local currency per ringgit of base price
   savings: number; // set aside at the start; counts toward the score
-  spent: number; // total RM spent this month
+  spent: number; // total spent this month, local currency
   debts: Debt[];
   shocks: { day: number; id: ShockId }[];
   log: string[]; // newest first
@@ -42,36 +45,28 @@ export const MEALS: Choice[] = [
 
 export type ShockId = "visa" | "kmc" | "laptop" | "sick";
 
-const SHOCKS: Record<ShockId, { title: string; story: string; share: number; min: number }> = {
-  visa: {
-    title: "🛂 Student visa renewal",
-    story: "EMGS says your student pass expires soon. Renewal fee, medical check and insurance are due this week. No payment, no visa.",
-    share: 0.35,
-    min: 100,
-  },
-  kmc: {
-    title: "🏥 Fever: KMC visit",
-    story: "You wake up burning hot. The clinic sends you to KMC for tests. Your insurance claim takes weeks; the bill is due today.",
-    share: 0.12,
-    min: 40,
-  },
-  laptop: {
-    title: "💻 Laptop screen dies",
-    story: "Your laptop screen goes black two days before a project deadline. The shop in Komtar can fix it today, for a price.",
-    share: 0.18,
-    min: 60,
-  },
-  sick: {
-    title: "🤒 You collapse from exhaustion",
-    story: "Too many late nights and skipped meals. Your roommate takes you to KMC. The doctor says: rest, eat properly.",
-    share: 0.12,
-    min: 40,
-  },
+const SHOCKS: Record<ShockId, { share: number; min: number }> = {
+  visa: { share: 0.35, min: 100 },
+  kmc: { share: 0.12, min: 40 },
+  laptop: { share: 0.18, min: 60 },
+  sick: { share: 0.12, min: 40 },
 };
 
-export function shockCost(id: ShockId, allowance: number): number {
+/** Title and story of a shock, in the player's country. */
+export function shockText(id: ShockId, placeId: string): { title: string; story: string } {
+  const p = placeById(placeId);
+  if (id === "visa") return p.visa;
+  if (id === "kmc") return { title: p.hospital.title, story: p.hospital.story };
+  if (id === "sick") return { title: "🤒 You collapse from exhaustion", story: p.hospital.sick };
+  return { title: "💻 Laptop screen dies", story: "Your laptop screen goes black two days before a project deadline. The repair shop can fix it today, for a price." };
+}
+
+/** Money in the player's currency. */
+export const fm = (g: Pick<Game, "place">, n: number) => formatMoney(n, placeById(g.place));
+
+export function shockCost(id: ShockId, allowance: number, rate = 1): number {
   const s = SHOCKS[id];
-  return Math.max(s.min, Math.round(allowance * s.share));
+  return Math.max(Math.round(s.min * rate), Math.round(allowance * s.share));
 }
 
 /** Smallest amount needed per day to get through: cook every day and take the bus. */
@@ -83,7 +78,7 @@ export function simulatePlan(g: Game, effects: Effects, extraDebt = 0): { surviv
   const fund = g.fund + (effects.fund ?? 0);
   const daysLeft = DAYS - g.day + 1;
   const debts = g.debts.reduce((s, d) => s + d.amount, 0) + extraDebt;
-  const margin = Math.round(money + fund - debts - daysLeft * SURVIVAL_PER_DAY * g.priceScale);
+  const margin = Math.round(money + fund - debts - daysLeft * SURVIVAL_PER_DAY * g.priceScale * g.rate);
   return { survives: money + fund >= 0 && margin >= 0, margin };
 }
 
@@ -93,14 +88,14 @@ export function setAdvisor(fn: typeof advisor) {
   advisor = fn;
 }
 
-export function shockInfo(id: ShockId) {
-  return SHOCKS[id];
+export function shockInfo(id: ShockId, placeId: string) {
+  return shockText(id, placeId);
 }
 
 /** The shock card, with recovery choices worked out from the player's real numbers. */
 export function shockEvent(g: Game, id: ShockId): GameEvent {
-  const s = SHOCKS[id];
-  const cost = shockCost(id, g.allowance);
+  const s = shockText(id, g.place);
+  const cost = shockCost(id, g.allowance, g.rate);
   const fromFund = Math.min(g.fund, cost);
   const rest = cost - fromFund;
   const choices: Choice[] = [];
@@ -109,7 +104,7 @@ export function shockEvent(g: Game, id: ShockId): GameEvent {
     const sim = simulatePlan(g, c.effects, extraDebt);
     return {
       ...c,
-      note: `${c.note ?? ""} ${sim.survives ? `✅ Survives the month (RM ${sim.margin} spare)` : `⚠️ Short by RM ${-sim.margin} at survival spending`}`.trim(),
+      note: `${c.note ?? ""} ${sim.survives ? `✅ Survives the month (${fm(g, sim.margin)} spare)` : `⚠️ Short by ${fm(g, -sim.margin)} at survival spending`}`.trim(),
     };
   };
 
@@ -127,11 +122,11 @@ export function shockEvent(g: Game, id: ShockId): GameEvent {
   }
 
   if (rest === 0) {
-    choices.push(tag({ label: `Pay RM ${cost} from the emergency fund`, effects: { fund: -cost, stress: 5 }, note: "This is exactly what the fund is for." }));
+    choices.push(tag({ label: `Pay ${fm(g, cost)} from the emergency fund`, effects: { fund: -cost, stress: 5 }, note: "This is exactly what the fund is for." }));
   } else {
     choices.push(
       tag({
-        label: fromFund > 0 ? `Empty the fund (RM ${fromFund}) + RM ${rest} from wallet` : `Pay RM ${cost} from your wallet`,
+        label: fromFund > 0 ? `Empty the fund (${fm(g, fromFund)}) + ${fm(g, rest)} from wallet` : `Pay ${fm(g, cost)} from your wallet`,
         effects: { fund: -fromFund, money: -rest, stress: 10 },
         note: "Pay it all now and live tight.",
       }),
@@ -140,9 +135,9 @@ export function shockEvent(g: Game, id: ShockId): GameEvent {
   const shift = Math.round(cost * 0.6);
   choices.push(
     tag({
-      label: `Take café shifts (+RM ${shift}) and pay`,
+      label: `Take extra shifts (+${fm(g, shift)}) and pay`,
       effects: { fund: -fromFund, money: shift - rest, energy: -30, stress: 8 },
-      note: "Three evenings at a café in Gurney. Money now, energy gone.",
+      note: "Three evening shifts at a café. Money now, energy gone.",
     }),
   );
   if (id === "visa" || id === "laptop") {
@@ -151,8 +146,9 @@ export function shockEvent(g: Game, id: ShockId): GameEvent {
     choices.push(
       tag(
         {
-          label: `Pay half now, RM ${cost - half} on day 28`,
+          label: `Pay half now, ${fm(g, cost - half)} on day 28`,
           effects: { fund: -nowFund, money: -(half - nowFund), stress: 12 },
+          debt: { day: 28, amount: cost - half },
           note: "Ask nicely for an instalment. It buys time, not money.",
         },
         cost - half,
@@ -178,7 +174,9 @@ export function newGame(plan: BudgetPlan): Game {
     status: "playing",
     allowance: plan.allowance,
     dailyBudget: plan.dailyBudget,
-    priceScale: priceScaleFor(plan.allowance),
+    priceScale: priceScaleFor(plan.allowance / placeById(plan.place).rate),
+    place: placeById(plan.place).id,
+    rate: placeById(plan.place).rate,
     money: wallet,
     fund: plan.fundTarget,
     savings: plan.savings,
@@ -190,7 +188,7 @@ export function newGame(plan: BudgetPlan): Game {
       { day: randInt(11, 14), id: "visa" },
       { day: randInt(19, 24), id: second },
     ],
-    log: [`Day 1. RM ${wallet} in your wallet, RM ${plan.fundTarget} in the emergency fund.`],
+    log: [`Day 1. ${formatMoney(wallet, placeById(plan.place))} in your wallet, ${formatMoney(plan.fundTarget, placeById(plan.place))} in the emergency fund.`],
     event: null,
     deckUsed: [],
     lastDelta: null,
@@ -209,27 +207,35 @@ export function priceScaleFor(allowance: number): number {
   return Math.max(0.5, Math.min(1.6, allowance / 750));
 }
 
-const scaleMoney = (rm: number, k: number) => Math.round(rm * k * 2) / 2; // nearest 50 sen
+/** A base price (in ringgit) in the player's currency and price level, rounded to a sensible step. */
+const scaleMoney = (rm: number, g: Pick<Game, "priceScale" | "rate" | "place">) => {
+  const step = priceStep(placeById(g.place));
+  return Math.round((rm * g.priceScale * g.rate) / step) * step;
+};
 
-export function scaleEffects(e: Effects, k: number): Effects {
-  return e.money === undefined ? e : { ...e, money: scaleMoney(e.money, k) };
+export function scaleEffects(e: Effects, g: Pick<Game, "priceScale" | "rate" | "place">): Effects {
+  return e.money === undefined ? e : { ...e, money: scaleMoney(e.money, g) };
 }
 
-export function scaleEvent(ev: GameEvent, k: number): GameEvent {
-  const swap = (s: string) => s.replace(/RM (\d+)/g, (_, n) => `RM ${scaleMoney(Number(n), k)}`);
+export function scaleEvent(ev: GameEvent, g: Game): GameEvent {
+  const p = placeById(g.place);
+  const swap = (s: string) => localize(s.replace(/RM (\d+)/g, (_, n) => fm(g, scaleMoney(Number(n), g))), p);
   return {
     ...ev,
+    title: swap(ev.title),
     story: swap(ev.story),
-    choices: ev.choices.map((c) => ({ ...c, label: swap(c.label), effects: scaleEffects(c.effects, k) })),
+    choices: ev.choices.map((c) => ({ ...c, label: swap(c.label), note: c.note && swap(c.note), effects: scaleEffects(c.effects, g) })),
   };
 }
 
 /** The three meal options at this player's price level. */
 export function mealsFor(g: Game): Choice[] {
-  return MEALS.map((m) => ({ ...m, effects: scaleEffects(m.effects, g.priceScale) }));
+  const p = placeById(g.place);
+  const local = [MEALS[0], { ...MEALS[1], ...p.cheapEat }, { ...MEALS[2], ...p.delivery }];
+  return local.map((m) => ({ ...m, effects: scaleEffects(m.effects, g) }));
 }
 
-export const busFare = (g: Game) => scaleMoney(BUS_FARE, g.priceScale);
+export const busFare = (g: Game) => scaleMoney(BUS_FARE, g);
 
 /** Apply stat changes. Overspending is covered from the fund; when both are empty you are broke. */
 export function applyEffects(g: Game, e: Effects): Game {
@@ -240,7 +246,7 @@ export function applyEffects(g: Game, e: Effects): Game {
     const take = Math.min(fund, -money);
     fund = round2(fund - take);
     money = round2(money + take);
-    log.unshift(`Wallet empty: RM ${take} taken from the emergency fund.`);
+    log.unshift(`Wallet empty: ${fm(g, take)} taken from the emergency fund.`);
   }
   const spent = round2(g.spent + Math.max(0, -(e.money ?? 0)) + Math.max(0, -(e.fund ?? 0)));
   return {
@@ -267,17 +273,17 @@ export function checkStatus(g: Game): Game {
 export function chooseMeal(g: Game, index: number, pickEvent: (g: Game) => GameEvent): Game {
   const meal = mealsFor(g)[index];
   let next = applyEffects(g, meal.effects);
-  next = { ...next, lastNote: meal.note ?? null, log: [`${meal.label.slice(2)}.`, ...next.log] };
+  next = { ...next, lastNote: meal.note ?? null, log: [`${meal.label.replace(/^\W+/, "")}.`, ...next.log] };
   next = checkStatus(next);
   if (next.status !== "playing") return next;
 
-  // Exhaustion forces a KMC visit.
+  // Exhaustion forces a hospital visit.
   if (next.energy <= 0) return { ...next, phase: "event", event: shockEvent(next, "sick") };
   const shock = next.shocks.find((s) => s.day === next.day);
   if (shock) return { ...next, phase: "event", event: shockEvent(next, shock.id) };
   const ev = pickEvent(next);
   // AI cards are written for this player's price level already; deck cards are scaled.
-  return { ...next, phase: "event", event: ev.id?.startsWith("ai-") ? ev : scaleEvent(ev, next.priceScale) };
+  return { ...next, phase: "event", event: ev.id?.startsWith("ai-") ? ev : scaleEvent(ev, next) };
 }
 
 /** Player picked a choice on the event card. Then night falls and the next day starts. */
@@ -288,7 +294,7 @@ export function chooseEvent(g: Game, index: number): Game {
   const log = [`${g.event.title.replace(/^\W+/, "")}: ${choice.label}.`, ...next.log];
 
   // Instalment choices leave a debt for day 28.
-  const instalment = choice.debt ?? (choice.label.match(/RM (\d+) on day 28/) ? { day: 28, amount: Number(choice.label.match(/RM (\d+) on day 28/)![1]) } : null);
+  const instalment = choice.debt ?? null;
   const debts = instalment ? [...next.debts, { ...instalment, label: g.event.title }] : next.debts;
   if (g.event.kind === "shock" && /exhaustion/.test(g.event.title)) next = { ...next, energy: Math.max(next.energy, 45) };
 
@@ -305,7 +311,7 @@ function startDay(g: Game): Game {
   const due = next.debts.filter((d) => d.day === next.day);
   for (const d of due) {
     next = applyEffects(next, { money: -d.amount, stress: 5 });
-    next = { ...next, log: [`Instalment due: RM ${d.amount} for ${d.label.replace(/^\W+/, "")}.`, ...next.log] };
+    next = { ...next, log: [`Instalment due: ${fm(g, d.amount)} for ${d.label.replace(/^\W+/, "")}.`, ...next.log] };
   }
   next = { ...next, debts: next.debts.filter((d) => d.day !== next.day), phase: "meal", lastDelta: null };
   return checkStatus(next);

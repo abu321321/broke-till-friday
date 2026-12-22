@@ -25,8 +25,8 @@ export default function Home() {
         </div>
         {!plan && (
           <p className="mt-4 max-w-[60ch] text-lg font-medium">
-            Survive one month as an international student in Penang. Daily costs, friends, and the
-            surprises nobody budgets for: visa renewal, a KMC visit, a dead laptop.
+            Survive one month as an international student, wherever you study. Daily costs, friends,
+            and the surprises nobody budgets for: visa renewal, a hospital visit, a dead laptop.
           </p>
         )}
       </header>

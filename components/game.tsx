@@ -7,18 +7,20 @@ import { play } from "@/components/sound";
 import { DAYS } from "@/lib/budget";
 import { pickDeckEvent } from "@/lib/deck";
 import { busFare, chooseEvent, chooseMeal, mealsFor, newGame, score, type Game as GameState } from "@/lib/engine";
+import { formatMoney, placeById } from "@/lib/places";
 import type { BudgetPlan, Choice, Effects } from "@/lib/types";
+
+type Fmt = (n: number) => string;
 
 const EVENT_SECONDS = 35;
 
-const rm = (n: number) => `RM ${n.toLocaleString("en-MY", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** Card text without emoji: the words carry the meaning, in the same typeface as the rest. */
 const plain = (text: string) => text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").replace(/\s+/g, " ").trim();
 
 const signed = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
 
-function EffectList({ e }: { e: Effects }) {
+function EffectList({ e, rm }: { e: Effects; rm: Fmt }) {
   const items: { text: string; good: boolean }[] = [];
   if (e.money) items.push({ text: `${e.money > 0 ? "+" : "−"}${rm(Math.abs(e.money))}`, good: e.money > 0 });
   if (e.fund) items.push({ text: `Fund ${e.fund > 0 ? "+" : "−"}${rm(Math.abs(e.fund))}`, good: e.fund > 0 });
@@ -48,7 +50,7 @@ function Meter({ label, value, color, danger }: { label: string; value: number; 
   );
 }
 
-function ChoiceButton({ choice, index, onPick }: { choice: Choice; index: number; onPick: () => void }) {
+function ChoiceButton({ choice, index, onPick, rm }: { choice: Choice; index: number; onPick: () => void; rm: Fmt }) {
   return (
     <button
       type="button"
@@ -59,7 +61,7 @@ function ChoiceButton({ choice, index, onPick }: { choice: Choice; index: number
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline justify-between gap-x-6">
           <span className="text-lg leading-7 font-semibold">{plain(choice.label)}</span>
-          <EffectList e={choice.effects} />
+          <EffectList e={choice.effects} rm={rm} />
         </span>
         {choice.note && <span className="mt-1 block text-soft">{plain(choice.note)}</span>}
       </span>
@@ -117,6 +119,8 @@ function EventTimer({ onExpire }: { onExpire: () => void }) {
 }
 
 export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () => void }) {
+  const currentPlace = placeById(plan.place);
+  const rm: Fmt = (n) => formatMoney(n, currentPlace);
   const [g, setG] = useState<GameState>(() => newGame(plan));
   const busy = useRef(false);
 
@@ -162,7 +166,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
     const won = g.status === "won";
     const headline = won ? "You made it to payday!" : g.status === "broke" ? "Broke." : "Burnout.";
     const sub = won
-      ? `You survived ${DAYS} days in Penang.`
+      ? `You survived ${DAYS} days in ${currentPlace.city}.`
       : g.status === "broke"
         ? `Your wallet and emergency fund ran dry on day ${g.day}.`
         : `Stress hit 100 on day ${g.day}. Money isn't the only thing you have to budget.`;
@@ -224,7 +228,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
         <div>
           <p className="text-soft">Emergency fund</p>
           <p className="text-2xl font-bold tabular-nums">{rm(g.fund)}</p>
-          <p className="text-sm text-soft">For visa, KMC</p>
+          <p className="text-sm text-soft">For visa, hospital</p>
         </div>
         <Meter label="Stress" value={g.stress} color="bg-meter-stress" danger={g.stress >= 75} />
         <Meter label="Energy" value={g.energy} color="bg-meter-energy" danger={g.energy <= 20} />
@@ -254,7 +258,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
                 <p className="mt-2 text-soft">Your plan says about {rm(plan.dailyBudget)} a day. Food is the biggest part.</p>
                 <div className="mt-4 grid gap-3">
                   {meals.map((m, i) => (
-                    <ChoiceButton key={m.label} choice={m} index={i} onPick={() => pick(i)} />
+                    <ChoiceButton key={m.label} choice={m} index={i} onPick={() => pick(i)} rm={rm} />
                   ))}
                 </div>
               </>
@@ -270,7 +274,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
                 {timed && <EventTimer key={eventKey} onExpire={() => pick(0)} />}
                 <div className="mt-4 grid gap-3">
                   {g.event.choices.map((c, i) => (
-                    <ChoiceButton key={c.label} choice={c} index={i} onPick={() => pick(i)} />
+                    <ChoiceButton key={c.label} choice={c} index={i} onPick={() => pick(i)} rm={rm} />
                   ))}
                 </div>
               </>

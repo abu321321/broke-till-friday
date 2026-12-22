@@ -1,8 +1,6 @@
+import { allowanceLimits, DEFAULT_PLACE, formatMoney, type Place } from "./places";
 import type { BucketId, BudgetBucket, BudgetPlan } from "./types";
 
-export const DEMO_ALLOWANCE = 400; // RM per month, used when the player skips
-export const MIN_ALLOWANCE = 100;
-export const MAX_ALLOWANCE = 20_000;
 export const DAYS = 30;
 const MIN_FUND_SHARE = 0.1; // the emergency fund never drops below 10%
 
@@ -10,37 +8,38 @@ type BucketInfo = { label: string; daily: boolean; share: number; why: string };
 
 // The order here is the order on screen. Shares are the fallback split and add up to 1.
 export const BUCKETS: Record<BucketId, BucketInfo> = {
-  food: { label: "Food", daily: true, share: 0.5, why: "Cook at home most days; mamak is the treat." },
-  transport: { label: "Transport", daily: true, share: 0.1, why: "Bus and walking first, Grab only when needed." },
+  food: { label: "Food", daily: true, share: 0.5, why: "Cook at home most days; eating out is the treat." },
+  transport: { label: "Transport", daily: true, share: 0.1, why: "Public transport and walking first, taxis only when needed." },
   fun: { label: "Social & fun", daily: true, share: 0.05, why: "A small budget so saying yes doesn't break the month." },
   phone: { label: "Phone & data", daily: false, share: 0.05, why: "One prepaid plan, paid at the start of the month." },
   study: { label: "Study & printing", daily: false, share: 0.05, why: "Printing, books and project costs." },
-  fund: { label: "Emergency fund", daily: false, share: 0.2, why: "For visa renewal, KMC visits or a broken laptop." },
+  fund: { label: "Emergency fund", daily: false, share: 0.2, why: "For visa renewal, a hospital visit or a broken laptop." },
   savings: { label: "Savings", daily: false, share: 0.05, why: "Small, but it grows month after month." },
 };
 
 export const BUCKET_IDS = Object.keys(BUCKETS) as BucketId[];
 
-/** Read the allowance the player typed. Empty or skipped means the RM 400 demo. */
-export function readAllowance(input: unknown): { allowance: number; isDemo: boolean } {
+/** Read the allowance the player typed. Empty or skipped means the place's demo student. */
+export function readAllowance(input: unknown, place: Place = DEFAULT_PLACE): { allowance: number; isDemo: boolean } {
+  const { min: MIN_ALLOWANCE, max: MAX_ALLOWANCE } = allowanceLimits(place);
   if (input === undefined || input === null || input === "") {
-    return { allowance: DEMO_ALLOWANCE, isDemo: true };
+    return { allowance: place.demo, isDemo: true };
   }
   const n = typeof input === "number" ? input : Number(String(input).replace(/[^\d.]/g, ""));
   if (!Number.isFinite(n) || n < MIN_ALLOWANCE || n > MAX_ALLOWANCE) {
-    throw new RangeError(`Allowance must be between RM ${MIN_ALLOWANCE} and RM ${MAX_ALLOWANCE}`);
+    throw new RangeError(`Allowance must be between ${formatMoney(MIN_ALLOWANCE, place)} and ${formatMoney(MAX_ALLOWANCE, place)}`);
   }
   return { allowance: Math.round(n), isDemo: false };
 }
 
 /** The split used when the AI is not available. Same rules as the AI plan. */
-export function fallbackPlan(allowance: number, isDemo: boolean): BudgetPlan {
+export function fallbackPlan(allowance: number, isDemo: boolean, place: Place = DEFAULT_PLACE): BudgetPlan {
   const raw = BUCKET_IDS.map((id) => ({ id, amount: allowance * BUCKETS[id].share, why: BUCKETS[id].why }));
   return finishPlan(allowance, isDemo, raw, [
     "Spend from the daily budget only; the emergency fund is not for food.",
     "If a day goes over budget, take it back from the next two days.",
     "Any money left on day 30 goes into savings.",
-  ], "fallback");
+  ], "fallback", undefined, place);
 }
 
 /**
@@ -55,6 +54,7 @@ export function finishPlan(
   reasons: string[],
   source: BudgetPlan["source"],
   model?: string,
+  place: Place = DEFAULT_PLACE,
 ): BudgetPlan {
   const amounts = new Map<BucketId, number>();
   const whys = new Map<BucketId, string>();
@@ -89,6 +89,8 @@ export function finishPlan(
 
   return {
     allowance,
+    place: place.id,
+    currency: place.currency,
     isDemo,
     buckets,
     dailyBudget: Math.round((dailyTotal / DAYS) * 100) / 100,

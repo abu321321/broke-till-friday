@@ -1,19 +1,20 @@
 import { askJson } from "@/lib/ai";
+import { formatMoney, placeById } from "@/lib/places";
 import { BUCKETS, BUCKET_IDS, DAYS, fallbackPlan, finishPlan, readAllowance } from "@/lib/budget";
 import type { BucketId, BudgetPlan } from "@/lib/types";
 
 // Budget Planner agent: splits the player's monthly allowance into buckets.
-// Body: { allowance?: number | string }. Empty or missing means the RM 400 demo.
+// Body: { allowance?: number | string, place?: string }. Empty allowance means the place's demo student.
 
-const SYSTEM = `You are the Budget Planner in a game about international students in Penang, Malaysia.
-The player gives their monthly allowance in RM. It is money AFTER rent is paid.
+const SYSTEM = `You are the Budget Planner in a game about international students living abroad.
+The player gives their monthly allowance in their local currency (named below). It is money AFTER rent is paid.
 Split it into these buckets (ids): ${BUCKET_IDS.map((id) => `${id} (${BUCKETS[id].label})`).join(", ")}.
 Rules:
 - food, transport and fun are spent day by day over ${DAYS} days; the rest are set aside at the start.
-- Keep the emergency fund (fund) at least 10% of the allowance; it pays for visa renewal, KMC hospital visits, a broken laptop.
-- Use real Penang prices: a cheap meal is RM 6-10, a bus ride RM 1.40-2.70, a short Grab RM 8-15, a mamak teh tarik RM 2-3.
+- Keep the emergency fund (fund) at least 10% of the allowance; it pays for visa renewal, a hospital visit, a broken laptop.
+- Use real local student prices for the city named below, and name local places, foods and apps in the reasons and tips.
 - If the allowance is very tight, say so honestly and cut fun and savings first, never the emergency fund below 10%.
-- Amounts are whole ringgit and must add up exactly to the allowance.
+- Amounts are whole units of the local currency and must add up exactly to the allowance.
 Reply with JSON only, in this shape:
 {"buckets":[{"id":"food","amount":200,"why":"one short sentence"}, ...],
  "tips":["2 to 4 short, concrete tips for this exact allowance"]}`;
@@ -36,17 +37,18 @@ function checkPlan(raw: unknown): RawPlan {
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  let body: { allowance?: unknown } = {};
+  let body: { allowance?: unknown; place?: unknown } = {};
   try {
     body = await req.json();
   } catch {
     // An empty body is fine: it means the demo allowance.
   }
 
+  const place = placeById(body.place);
   let allowance: number;
   let isDemo: boolean;
   try {
-    ({ allowance, isDemo } = readAllowance(body.allowance));
+    ({ allowance, isDemo } = readAllowance(body.allowance, place));
   } catch (err) {
     return Response.json({ error: (err as Error).message }, { status: 400 });
   }
@@ -57,14 +59,14 @@ export async function POST(req: Request) {
     const { data, model } = await askJson(
       [
         { role: "system", content: SYSTEM },
-        { role: "user", content: `Monthly allowance after rent: RM ${allowance}.` },
+        { role: "user", content: `City: ${place.city}, ${place.country}. Currency: ${place.currency}. Local life: ${place.hint}\nMonthly allowance after rent: ${formatMoney(allowance, place)} (${allowance} ${place.currency}).` },
       ],
       checkPlan,
     );
-    plan = finishPlan(allowance, isDemo, data.buckets, data.tips, "ai", model);
+    plan = finishPlan(allowance, isDemo, data.buckets, data.tips, "ai", model, place);
   } catch (err) {
     console.error("[plan] AI failed, using fallback:", (err as Error).message);
-    plan = fallbackPlan(allowance, isDemo);
+    plan = fallbackPlan(allowance, isDemo, place);
     warning = "The AI planner is busy, so this is our standard split. You can try again.";
   }
 

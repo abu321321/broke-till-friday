@@ -1,5 +1,5 @@
 import { askJson } from "@/lib/ai";
-import { describe, readSnapshot, type Snapshot } from "@/lib/snapshot";
+import { describe, placeOf, readSnapshot, type Snapshot } from "@/lib/snapshot";
 import type { Choice, GameEvent } from "@/lib/types";
 
 // AI Game Master: writes the next event cards for this player, based on their state.
@@ -8,21 +8,20 @@ import type { Choice, GameEvent } from "@/lib/types";
 export const maxDuration = 60;
 
 const SYSTEM = `You are the Game Master of "Broke Till Friday", a game about surviving one month as an
-international student in Penang, Malaysia, on a tight allowance.
+international student abroad on a tight allowance. The player's city and currency are given below.
 Write the next 3 event cards for THIS player. React to their state:
 - money running low: temptations that test discipline, but also real ways to earn or save (tutoring, free food events, selling old things);
 - stress high: social invitations and small comforts that cost money;
 - energy low: cards where the cheap option costs energy;
 - doing well: a bigger temptation (a trip, a sale, a friend's birthday).
-Use real Penang life: mamak, hawker stalls, Rapid Penang buses, Grab, Gurney Drive, Komtar, the hostel, lecturers, group projects,
-housemates, family calls, Shopee sales, monsoon rain. Never repeat a used title. No visa or hospital cards (the game has those).
+Use real life in THAT city: its cheap foods, transport, delivery and shopping apps, neighbourhoods, weather, plus the hostel, lecturers,
+group projects, housemates and family calls. Never repeat a used title. No visa or hospital cards (the game has those).
 Every card has 2 or 3 choices with real trade-offs; no choice is free of cost in every way.
-Money values must fit the player's price level given below.
-Effects are changes: money in RM (negative = spend), stress and energy in points (-20..+20).
+Money values are in the player's currency and must fit their price level given below.
+Effects are changes: money in local currency (negative = spend), stress and energy in points (-20..+20).
 Reply with JSON only:
 {"cards":[{"kind":"daily"|"social","title":"emoji + 2-5 words","story":"1-2 sentences, second person","choices":[{"label":"short action","effects":{"money":-8,"stress":-6,"energy":-4},"note":"optional, under 12 words"}]}]}`;
 
-const round = (n: number) => Math.round(n * 2) / 2;
 const clamp = (n: unknown, min: number, max: number) => {
   const v = Number(n);
   return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : 0;
@@ -37,13 +36,15 @@ function checkCards(s: Snapshot) {
     for (const c of cards.slice(0, 4)) {
       const card = c as { kind?: unknown; title?: unknown; story?: unknown; choices?: unknown };
       if (typeof card.title !== "string" || typeof card.story !== "string" || !Array.isArray(card.choices)) continue;
-      if (used.has(card.title.toLowerCase()) || /visa|kmc|hospital/i.test(card.title)) continue;
+      if (used.has(card.title.toLowerCase()) || /visa|hospital|permit/i.test(card.title)) continue;
       const choices: Choice[] = card.choices.slice(0, 3).flatMap((ch) => {
         const x = ch as { label?: unknown; effects?: Record<string, unknown>; note?: unknown };
         if (typeof x.label !== "string" || !x.label.trim()) return [];
         const e = x.effects ?? {};
         const effects: Choice["effects"] = {};
-        const money = round(clamp(e.money, -50 * s.priceScale, 60 * s.priceScale));
+        const k = s.priceScale * placeOf(s).rate;
+        const step = k < 5 ? 0.5 : 10 ** Math.floor(Math.log10(k));
+        const money = Math.round(clamp(e.money, -50 * k, 60 * k) / step) * step;
         const stress = Math.round(clamp(e.stress, -20, 20));
         const energy = Math.round(clamp(e.energy, -25, 15));
         if (money) effects.money = money;

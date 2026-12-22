@@ -16,6 +16,7 @@ export default function CoachReport({ g }: { g: Game }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        place: g.place,
         status: g.status,
         day: g.day,
         money: g.money,

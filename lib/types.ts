@@ -5,7 +5,7 @@ export type Stats = { money: number; fund: number; stress: number; energy: numbe
 
 export type GameState = Stats & {
   day: number; // 1..30
-  allowance: number; // monthly allowance, RM
+  allowance: number; // monthly allowance, local currency
   dailyBudget: number; // from the Budget Planner
   history: string[]; // short log of past days
 };
@@ -35,13 +35,15 @@ export type BucketId = "food" | "transport" | "phone" | "study" | "fun" | "fund"
 export type BudgetBucket = {
   id: BucketId;
   label: string;
-  amount: number; // RM per month, whole ringgit
+  amount: number; // per month, whole units of the currency
   daily: boolean; // true = spent day by day (part of the daily budget)
   why: string;
 };
 
 export type BudgetPlan = {
-  allowance: number; // RM per month, after rent
+  allowance: number; // per month after rent, in the place's currency
+  place: string; // Place id (lib/places.ts)
+  currency: string; // ISO code, e.g. MYR, GBP
   isDemo: boolean; // true when the player skipped and the RM 400 demo was used
   buckets: BudgetBucket[]; // amounts add up to the allowance
   dailyBudget: number; // sum of daily buckets / 30

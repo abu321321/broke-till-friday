@@ -1,9 +1,10 @@
 import { askJson, type AiMessage } from "@/lib/ai";
 import { shockCost, shockInfo, simulatePlan, type Game, type ShockId } from "@/lib/engine";
-import { describe, readSnapshot, type Snapshot } from "@/lib/snapshot";
+import { formatMoney } from "@/lib/places";
+import { describe, placeOf, readSnapshot, type Snapshot } from "@/lib/snapshot";
 import type { Choice } from "@/lib/types";
 
-// AI Crisis Advisor: when a shock hits (visa renewal, KMC, broken laptop), proposes recovery plans
+// AI Crisis Advisor: when a shock hits (visa renewal, hospital, broken laptop), proposes recovery plans
 // built from the player's real numbers. Every plan is run through simulate_plan (the game's own
 // month simulator); if none survives, the advisor gets the results and revises once.
 // Body: { state: Snapshot, shock: ShockId }. Reply: { plans: Choice[], rounds, model }.
@@ -12,18 +13,18 @@ export const maxDuration = 60;
 
 const SHOCKS: ShockId[] = ["visa", "kmc", "laptop", "sick"];
 
-const SYSTEM = `You are the Crisis Advisor in "Broke Till Friday", a game about an international student in Penang.
+const SYSTEM = `You are the Crisis Advisor in "Broke Till Friday", a game about an international student abroad (city and currency below).
 A sudden cost just hit. Propose exactly 3 different, realistic recovery plans for THIS student's numbers.
-Levers you can combine in each plan (all amounts in RM, whole numbers):
+Levers you can combine in each plan (all amounts in the local currency, whole numbers):
 - fromFund: pay from the emergency fund (at most what the fund holds)
 - fromWallet: pay from this month's wallet (the student must still eat until day 30)
-- defer: pay part later as an instalment, with deferDay (5 or more days from now, at most day 29); visa offices and repair shops sometimes allow this, clinics rarely
+- defer: pay part later as an instalment, with deferDay (5 or more days from now, at most day 29); some offices and repair shops allow this, clinics rarely
 - extraIncome: extra money earned now (tutoring, café shifts, selling something); costs energy: energyCost >= extraIncome / 3
 - stress: how stressful the plan feels (-5..+20)
 fromFund + fromWallet + defer must equal the full cost. The numbers must match what the steps say.
 The next allowance only arrives after day 30, so never say money comes "when the allowance arrives".
 The game will run simulate_plan on every plan: it checks the student can still reach day 30 cooking at home every day.
-Give each plan a short title and 2-3 concrete steps (Penang-specific, second person).
+Give each plan a short title and 2-3 concrete steps, specific to the student's city (second person).
 Reply with JSON only:
 {"plans":[{"title":"...","steps":["...","..."],"fromFund":0,"fromWallet":0,"defer":0,"deferDay":0,"extraIncome":0,"energyCost":0,"stress":0}]}`;
 
@@ -65,7 +66,7 @@ function checkPlans(s: Snapshot, cost: number) {
           label: x.title.trim().slice(0, 70),
           effects,
           debt,
-          note: `${debt ? `Pay RM ${debt.amount} later, on day ${debt.day}. ` : ""}${steps.join(" ")}`.slice(0, 240),
+          note: `${debt ? `Pay ${formatMoney(debt.amount, placeOf(s))} later, on day ${debt.day}. ` : ""}${steps.join(" ")}`.slice(0, 240),
         },
         survives: sim.survives,
         margin: sim.margin,
@@ -82,11 +83,11 @@ export async function POST(req: Request) {
   const shock = SHOCKS.includes(body.shock as ShockId) ? (body.shock as ShockId) : null;
   if (!shock) return Response.json({ error: "Unknown shock" }, { status: 400 });
 
-  const cost = shockCost(shock, s.allowance);
-  const info = shockInfo(shock);
+  const cost = shockCost(shock, s.allowance, placeOf(s).rate);
+  const info = shockInfo(shock, s.place);
   const messages: AiMessage[] = [
     { role: "system", content: SYSTEM },
-    { role: "user", content: `${describe(s)}\nThe shock: ${info.title}. ${info.story}\nCost: RM ${cost}. Write 3 plans.` },
+    { role: "user", content: `${describe(s)}\nThe shock: ${info.title}. ${info.story}\nCost: ${formatMoney(cost, placeOf(s))} (${cost} ${placeOf(s).currency}). Write 3 plans.` },
   ];
 
   try {
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
         {
           role: "user",
           content: `simulate_plan results: ${data
-            .map((p) => `"${p.choice.label}": short by RM ${-p.margin}`)
+            .map((p) => `"${p.choice.label}": short by ${formatMoney(-p.margin, placeOf(s))}`)
             .join("; ")}. None survives to day 30. Revise: use more extraIncome or defer, and protect the wallet. Same JSON shape.`,
         },
       );
