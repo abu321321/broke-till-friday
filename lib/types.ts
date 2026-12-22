@@ -24,11 +24,26 @@ export type GameEvent = {
   negotiable?: { character: string; goal: string };
 };
 
+export type BucketId = "food" | "transport" | "phone" | "study" | "fun" | "fund" | "savings";
+
+export type BudgetBucket = {
+  id: BucketId;
+  label: string;
+  amount: number; // RM per month, whole ringgit
+  daily: boolean; // true = spent day by day (part of the daily budget)
+  why: string;
+};
+
 export type BudgetPlan = {
-  dailyBudget: number;
-  fundTarget: number;
+  allowance: number; // RM per month, after rent
+  isDemo: boolean; // true when the player skipped and the RM 400 demo was used
+  buckets: BudgetBucket[]; // amounts add up to the allowance
+  dailyBudget: number; // sum of daily buckets / 30
+  fundTarget: number; // emergency fund for the month
   savings: number;
-  reasons: string[];
+  reasons: string[]; // 2-4 short tips
+  source: "ai" | "fallback";
+  model?: string;
 };
 
 export type RecoveryPlan = {
