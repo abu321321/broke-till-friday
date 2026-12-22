@@ -21,6 +21,7 @@ Levers you can combine in each plan (all amounts in RM, whole numbers):
 - extraIncome: extra money earned now (tutoring, café shifts, selling something); costs energy: energyCost >= extraIncome / 3
 - stress: how stressful the plan feels (-5..+20)
 fromFund + fromWallet + defer must equal the full cost. The numbers must match what the steps say.
+The next allowance only arrives after day 30, so never say money comes "when the allowance arrives".
 The game will run simulate_plan on every plan: it checks the student can still reach day 30 cooking at home every day.
 Give each plan a short title and 2-3 concrete steps (Penang-specific, second person).
 Reply with JSON only:
