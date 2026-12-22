@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import CalendarSheet from "@/components/calendar-sheet";
+import CoachReport from "@/components/coach-report";
 import { play } from "@/components/sound";
 import { DAYS } from "@/lib/budget";
 import { pickDeckEvent } from "@/lib/deck";
@@ -188,6 +189,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
               </div>
             ))}
           </dl>
+          <CoachReport g={g} />
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <button
               type="button"
