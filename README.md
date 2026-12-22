@@ -134,4 +134,4 @@ An AI coding assistant helped us write code, as the LARPATHON rules allow.
 
 **Team:**
 - **Bekhzodbek Akhmadaliev:** AI integration, backend, game engine
-- **Salma Gulzari:** frontend, testing, deployment
+- **Salma Gulzari:** frontend (game screen, start screen, end screen), testing the game in every city, Vercel deployment
