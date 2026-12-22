@@ -49,7 +49,7 @@ The engine converts its base prices with a local price factor, so the game stays
 
 ## Where the AI is (it runs the game, not a side chat)
 
-Five AI roles, each returning **structured JSON that drives the UI**:
+Four AI roles, each returning **structured JSON that drives the UI**:
 
 1. **Budget Planner** (`/api/plan`): splits your allowance into 7 buckets with Penang prices and tips for that exact amount.
 2. **Game Master** (`/api/event`): writes the next event cards from your current wallet, fund, stress, energy and recent choices. Low on money? It brings temptations *and* ways to earn. Stressed? Social invitations that cost money.
@@ -57,7 +57,8 @@ Five AI roles, each returning **structured JSON that drives the UI**:
    - **Tool use:** every plan is run through `simulate_plan`, the game's own month simulator, which checks whether you can still reach day 30.
    - **Agent loop:** if no plan survives, the advisor gets the simulation results and revises its plans.
 4. **Coach** (`/api/coach`): at the end, reads your whole month and gives an honest review with real-life tips.
-5. **Prices that fit you:** every AI prompt includes your price level, so a RM 400 student and a RM 1,500 student get different worlds.
+
+**Prices that fit you:** every AI prompt includes your price level, so a RM 400 student and a RM 1,500 student get different worlds.
 
 **The player never waits for the AI.** The browser asks for cards and crisis plans a few days ahead (`lib/ai-director.ts`).
 
