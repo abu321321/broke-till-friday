@@ -27,6 +27,7 @@ export default function CoachReport({ g }: { g: Game }) {
         allowance: g.allowance,
         dailyBudget: g.dailyBudget,
         spent: g.spent,
+        picks: g.picks,
         log: g.log,
       }),
       signal: ctrl.signal,

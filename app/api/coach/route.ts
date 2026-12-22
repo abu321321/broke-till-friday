@@ -27,6 +27,7 @@ type Run = {
   allowance: number;
   dailyBudget: number;
   spent: number;
+  picks: number[]; // morning choices: cheapest, middle, easiest
   log: string[];
 };
 
@@ -55,6 +56,7 @@ function readRun(raw: unknown): Run {
     allowance: num(r.allowance, 400),
     dailyBudget: num(r.dailyBudget, 10),
     spent: num(r.spent),
+    picks: [0, 1, 2].map((i) => Math.max(0, Math.min(30, num(Array.isArray(r.picks) ? r.picks[i] : 0)))),
     log: Array.isArray(r.log) ? r.log.filter((x): x is string => typeof x === "string").slice(0, 80).map((x) => x.slice(0, 140)) : [],
   };
 }
@@ -73,9 +75,7 @@ function checkReport(raw: unknown) {
 /** Rule-based review, used when the AI is busy. */
 function fallback(run: Run): CoachReport {
   const count = (re: RegExp) => run.log.filter((l) => re.test(l)).length;
-  const cooked = count(/^Cook at home/);
-  const delivery = run.place.delivery.label.replace(/^\W+/, "");
-  const grab = run.log.filter((l) => l.startsWith(delivery)).length;
+  const [cheap, , easy] = run.picks;
   const m = (n: number) => formatMoney(n, run.place);
   const fromFund = count(/taken from the emergency fund/);
   const verdict =
@@ -86,9 +86,9 @@ function fallback(run: Run): CoachReport {
         : `Stress beat you on day ${run.day}, not money.`;
   return {
     verdict,
-    wins: [cooked ? `You cooked at home ${cooked} times; that is the biggest saving a student has.` : "You kept going when the money got tight."],
+    wins: [cheap ? `You took the cheapest option on ${cheap} ${cheap === 1 ? "day" : "days"}; small daily savings add up.` : "You kept going when the money got tight."],
     mistakes: [
-      grab > 3 ? `Food delivery ${grab} times adds up fast on a student budget.` : "",
+      easy > 3 ? `You paid for the easy option on ${easy} days. That adds up fast on a student budget.` : "",
       fromFund ? `Your wallet ran dry ${fromFund} time(s) and the emergency fund paid for daily costs.` : "",
     ].filter(Boolean),
     tips: [
@@ -107,6 +107,7 @@ export async function POST(req: Request) {
     `City: ${run.place.city}, ${run.place.country}. Currency: ${run.place.currency}. Local life: ${run.place.hint}`,
     `Result: ${run.status} on day ${run.day} of 30. Allowance ${m(run.allowance)} after rent, plan ${m(run.dailyBudget)}/day.`,
     `End: wallet ${m(run.money)}, emergency fund ${m(run.fund)}, savings ${m(run.savings)}, spent ${m(run.spent)}, stress ${Math.round(run.stress)}, energy ${Math.round(run.energy)}.`,
+    `Daily choices: cheapest ${run.picks[0]} times, middle ${run.picks[1]}, easiest and most expensive ${run.picks[2]}.`,
     `Month log (newest first):\n${run.log.join("\n")}`,
   ].join("\n");
   try {

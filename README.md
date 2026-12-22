@@ -22,7 +22,7 @@ laptop dies before a deadline. Without savings, one surprise breaks the whole mo
 |---|---|---|
 | **Allowance & AI budget plan** | Everyone gets a different amount | Type yours (or skip for the RM 400 demo student). The AI splits it into a daily budget, an emergency fund and savings |
 | **Wallet + emergency fund** | Daily money and "surprise money" get mixed up | Two separate pots. Overspend and the game quietly takes it from your fund |
-| **Meal plan every 3 days** | Cheap costs energy, easy costs money | Cook (cheap, tiring), eat out with friends (social), delivery (comfort, expensive) |
+| **A new situation every day** | Cheap costs energy, easy costs money | You overslept, someone ate your food, a friend visits: save, go middle, or pay for comfort. It reacts when you are tired, stressed, short of money or just had an emergency |
 | **Stress & energy bars** | Saving money costs sanity too | Stress 100 = burnout. Energy 0 = you collapse and pay for a KMC visit |
 | **Event cards with a 35 s timer** | Life doesn't wait for you to decide | Pick in time, or you go along with the first option |
 | **Shocks** | Visa renewal, KMC, broken laptop | Pay from the fund, earn extra, or ask to pay in instalments |

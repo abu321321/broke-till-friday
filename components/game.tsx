@@ -6,7 +6,7 @@ import CoachReport from "@/components/coach-report";
 import { play } from "@/components/sound";
 import { DAYS } from "@/lib/budget";
 import { pickDeckEvent } from "@/lib/deck";
-import { busFare, chooseEvent, chooseMeal, MEAL_PLAN_DAYS, mealsFor, newGame, score, type Game as GameState } from "@/lib/engine";
+import { busFare, chooseEvent, chooseMorning, morningFor, newGame, score, type Game as GameState } from "@/lib/engine";
 import { formatMoney, placeById } from "@/lib/places";
 import type { BudgetPlan, Choice, Effects } from "@/lib/types";
 
@@ -129,8 +129,8 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
     busy.current = true;
     setG((cur) => {
       if (cur.status !== "playing") return cur;
-      if (cur.phase === "meal") return chooseMeal(cur, index, pickDeckEvent);
-      if (cur.phase === "event" && cur.event && index < cur.event.choices.length) return chooseEvent(cur, index, pickDeckEvent);
+      if (cur.phase === "morning") return chooseMorning(cur, index, pickDeckEvent);
+      if (cur.phase === "event" && cur.event && index < cur.event.choices.length) return chooseEvent(cur, index);
       return cur;
     });
     setTimeout(() => (busy.current = false), 250);
@@ -211,7 +211,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
     );
   }
 
-  const meals = mealsFor(g);
+  const morning = morningFor(g);
   const shock = g.event?.kind === "shock";
 
   return (
@@ -239,7 +239,7 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
         key={eventKey}
         alarm={shock}
         className={shock ? "animate-shake" : "animate-settle"}
-        left={g.phase === "meal" ? `Meal plan, days ${g.day}–${Math.min(DAYS, g.day + MEAL_PLAN_DAYS - 1)}` : shock ? "Emergency" : g.event?.kind === "social" ? "Social" : "Daily life"}
+        left={g.phase === "morning" ? "Your day" : shock ? "Emergency" : g.event?.kind === "social" ? "Social" : "Daily life"}
         right={`Bus ${rm(busFare(g))} a day`}
       >
         <div className="gap-7 sm:flex">
@@ -252,12 +252,13 @@ export default function Game({ plan, onExit }: { plan: BudgetPlan; onExit: () =>
           </p>
 
           <div className="min-w-0 flex-1">
-            {g.phase === "meal" ? (
+            {g.phase === "morning" ? (
               <>
-                <h2 className="text-2xl leading-tight font-bold">How will you eat for the next {Math.min(MEAL_PLAN_DAYS, DAYS - g.day + 1)} days?</h2>
-                <p className="mt-2 text-soft">Your plan says about {rm(plan.dailyBudget)} a day. Each option repeats every day until the next plan.</p>
+                <h2 className="text-2xl leading-tight font-bold">{morning.title}</h2>
+                <p className="mt-2 text-lg">{morning.story}</p>
+                <p className="mt-2 text-soft">Your plan allows about {rm(plan.dailyBudget)} a day.</p>
                 <div className="mt-4 grid gap-3">
-                  {meals.map((m, i) => (
+                  {morning.choices.map((m, i) => (
                     <ChoiceButton key={m.label} choice={m} index={i} onPick={() => pick(i)} rm={rm} />
                   ))}
                 </div>

@@ -1,12 +1,13 @@
 // Game engine: pure functions, no React. One day = one turn:
-// morning (pay debts, bus fare) → meal choice → event card → night (sleep, stress).
+// morning (pay debts, bus fare) → the day's own situation (lib/mornings.ts) → event card → night (sleep, stress).
 
 import { DAYS } from "./budget";
+import { morningById, morningId, planMornings, type Morning } from "./mornings";
 import { formatMoney, localize, placeById, priceStep } from "./places";
 import type { BudgetPlan, Choice, Effects, GameEvent, Stats } from "./types";
 
 export type Status = "playing" | "won" | "broke" | "burnout";
-export type Phase = "meal" | "event" | "over";
+export type Phase = "morning" | "event" | "over";
 
 export type Debt = { day: number; amount: number; label: string };
 
@@ -23,8 +24,10 @@ export type Game = Stats & {
   savings: number; // set aside at the start; counts toward the score
   spent: number; // total spent this month, local currency
   debts: Debt[];
-  mealPlan: number | null; // meal index chosen for the current 3-day block
-  mealPlanUntil: number; // last day of that block
+  mornings: string[]; // planned situation for each day
+  morning: string; // today's situation
+  morningsSeen: string[];
+  picks: [cheap: number, middle: number, easy: number]; // how often each kind of morning choice was made
   shocks: { day: number; id: ShockId }[];
   log: string[]; // newest first
   event: GameEvent | null;
@@ -34,16 +37,8 @@ export type Game = Stats & {
 };
 
 export const BUS_FARE = 1.4;
-/** Meals are planned for this many days at a time, so the same question isn't asked every day. */
-export const MEAL_PLAN_DAYS = 3;
 const SLEEP_ENERGY = 8;
 const DAILY_STRESS = 2;
-
-export const MEALS: Choice[] = [
-  { label: "🍳 Cook at home", effects: { money: -4, energy: -10 }, note: "Cheap, but cooking after class drains you." },
-  { label: "🍛 Mamak with friends", effects: { money: -8, stress: -4 }, note: "Roti canai and teh tarik fix most things." },
-  { label: "🛵 Order Grab Food", effects: { money: -15, energy: 4, stress: -8 }, note: "Easy and comforting, hard on the wallet." },
-];
 
 // ---------- shocks ----------
 
@@ -170,11 +165,12 @@ function randInt(min: number, max: number) {
 
 export function newGame(plan: BudgetPlan): Game {
   const wallet = plan.buckets.filter((b) => b.daily).reduce((s, b) => s + b.amount, 0);
+  const mornings = planMornings();
   const second: ShockId = Math.random() < 0.5 ? "kmc" : "laptop";
   return {
     runId: Math.random().toString(36).slice(2),
     day: 1,
-    phase: "meal",
+    phase: "morning",
     status: "playing",
     allowance: plan.allowance,
     dailyBudget: plan.dailyBudget,
@@ -188,8 +184,10 @@ export function newGame(plan: BudgetPlan): Game {
     energy: 80,
     spent: 0,
     debts: [],
-    mealPlan: null,
-    mealPlanUntil: 0,
+    mornings,
+    morning: mornings[0],
+    morningsSeen: [mornings[0]],
+    picks: [0, 0, 0],
     shocks: [
       { day: randInt(11, 14), id: "visa" },
       { day: randInt(19, 24), id: second },
@@ -234,11 +232,10 @@ export function scaleEvent(ev: GameEvent, g: Game): GameEvent {
   };
 }
 
-/** The three meal options at this player's price level. */
-export function mealsFor(g: Game): Choice[] {
-  const p = placeById(g.place);
-  const local = [MEALS[0], { ...MEALS[1], ...p.cheapEat }, { ...MEALS[2], ...p.delivery }];
-  return local.map((m) => ({ ...m, effects: scaleEffects(m.effects, g) }));
+/** Today's situation, with its choices at this player's price level. */
+export function morningFor(g: Game): Morning {
+  const m = morningById(g.morning, placeById(g.place));
+  return { ...m, choices: m.choices.map((c) => ({ ...c, effects: scaleEffects(c.effects, g) })) };
 }
 
 export const busFare = (g: Game) => scaleMoney(BUS_FARE, g);
@@ -275,22 +272,21 @@ export function checkStatus(g: Game): Game {
   return status === "playing" ? g : { ...g, status, phase: "over", event: null };
 }
 
-/** Player picked a meal. Then the event for today (shock, sick day, or a deck card) is shown. */
-export function chooseMeal(g: Game, index: number, pickEvent: (g: Game) => GameEvent): Game {
-  const meal = mealsFor(g)[index];
-  let next = applyEffects(g, meal.effects);
-  const until = Math.min(DAYS, g.day + MEAL_PLAN_DAYS - 1);
-  next = {
-    ...next,
-    mealPlan: index,
-    mealPlanUntil: until,
-    lastNote: meal.note ?? null,
-    log: [`Meal plan until day ${until}: ${meal.label.replace(/^\W+/, "")}.`, ...next.log],
-  };
-  return toEvent(next, pickEvent);
+/** Player answered the morning situation. Then the event for today (shock, sick day, or a deck card) is shown. */
+export function chooseMorning(g: Game, index: number, pickEvent: (g: Game) => GameEvent): Game {
+  const morning = morningFor(g);
+  const choice = morning.choices[index];
+  if (!choice) return g;
+  const next = applyEffects(g, choice.effects);
+  const picks: Game["picks"] = [...g.picks];
+  picks[index]++;
+  return toEvent(
+    { ...next, picks, lastNote: choice.note ?? null, log: [`${morning.title}: ${choice.label.replace(/^\W+/, "")}.`, ...next.log] },
+    pickEvent,
+  );
 }
 
-/** After the meal: today's shock, a forced hospital visit, or an event card. */
+/** After the morning: today's shock, a forced hospital visit, or an event card. */
 function toEvent(g: Game, pickEvent: (g: Game) => GameEvent): Game {
   const next = checkStatus(g);
   if (next.status !== "playing") return next;
@@ -305,7 +301,7 @@ function toEvent(g: Game, pickEvent: (g: Game) => GameEvent): Game {
 }
 
 /** Player picked a choice on the event card. Then night falls and the next day starts. */
-export function chooseEvent(g: Game, index: number, pickEvent?: (g: Game) => GameEvent): Game {
+export function chooseEvent(g: Game, index: number): Game {
   if (!g.event) return g;
   const choice = g.event.choices[index];
   let next = applyEffects(g, choice.effects);
@@ -319,11 +315,11 @@ export function chooseEvent(g: Game, index: number, pickEvent?: (g: Game) => Gam
   next = { ...next, debts, log, lastNote: choice.note ?? null, deckUsed: g.event.id ? [...g.deckUsed, g.event.id] : g.deckUsed };
   next = checkStatus(next);
   if (next.status !== "playing") return next;
-  return startDay({ ...next, day: next.day + 1, event: null }, pickEvent);
+  return startDay({ ...next, day: next.day + 1, event: null }, g.event.kind === "shock");
 }
 
-/** Night and morning: sleep, daily stress, bus fare, debts that fall due, then the planned meal. */
-function startDay(g: Game, pickEvent?: (g: Game) => GameEvent): Game {
+/** Night and morning: sleep, daily stress, bus fare, debts that fall due, then the new day's situation. */
+function startDay(g: Game, afterShock: boolean): Game {
   if (g.day > DAYS) return checkStatus(g);
   let next = applyEffects(g, { energy: SLEEP_ENERGY, stress: DAILY_STRESS, money: -busFare(g) });
   const due = next.debts.filter((d) => d.day === next.day);
@@ -331,16 +327,16 @@ function startDay(g: Game, pickEvent?: (g: Game) => GameEvent): Game {
     next = applyEffects(next, { money: -d.amount, stress: 5 });
     next = { ...next, log: [`Instalment due: ${fm(g, d.amount)} for ${d.label.replace(/^\W+/, "")}.`, ...next.log] };
   }
-  next = { ...next, debts: next.debts.filter((d) => d.day !== next.day), phase: "meal", lastDelta: null };
-  next = checkStatus(next);
-  // Inside a meal plan: eat the planned meal and go straight to today's card.
-  if (next.status === "playing" && pickEvent && next.mealPlan !== null && next.day <= next.mealPlanUntil) {
-    const meal = mealsFor(next)[next.mealPlan];
-    next = applyEffects(next, meal.effects);
-    next = { ...next, log: [`${meal.label.replace(/^\W+/, "")} (meal plan).`, ...next.log] };
-    return toEvent(next, pickEvent);
-  }
-  return next;
+  next = { ...next, debts: next.debts.filter((d) => d.day !== next.day), phase: "morning", lastDelta: null };
+  const morning = morningId(next.mornings, next.morningsSeen, {
+    day: next.day,
+    stress: next.stress,
+    energy: next.energy,
+    perDay: (next.money + next.fund) / (DAYS - next.day + 1),
+    dailyBudget: next.dailyBudget,
+    afterShock,
+  });
+  return checkStatus({ ...next, morning, morningsSeen: [...next.morningsSeen, morning] });
 }
 
 /** Final score: money kept matters most, stress costs points. */
