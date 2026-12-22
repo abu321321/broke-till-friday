@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import BudgetSetup from "@/components/budget-setup";
+import Game from "@/components/game";
 import type { BudgetPlan } from "@/lib/types";
 
-// Temporary home page: Budget Planner first. The game screen (Increment 1, Salma) takes over
-// after "Start the month".
+// Home: the Budget Planner first, then the 30-day game with that plan.
 
 export default function Home() {
   const [plan, setPlan] = useState<BudgetPlan | null>(null);
@@ -23,19 +23,7 @@ export default function Home() {
       </header>
 
       {plan ? (
-        <section className="mx-auto max-w-xl rounded-3xl border border-white/10 bg-slate-900/80 p-8 text-center text-slate-100">
-          <p className="text-sm text-slate-400">Day 1 of 30</p>
-          <p className="mt-2 text-2xl font-bold">
-            Wallet RM {plan.allowance - plan.fundTarget - plan.savings} · Emergency fund RM {plan.fundTarget}
-          </p>
-          <p className="mt-2 text-slate-400">The game screen is coming in the next increment.</p>
-          <button
-            onClick={() => setPlan(null)}
-            className="mt-6 rounded-2xl border border-white/15 px-5 py-2 text-sm hover:bg-white/5"
-          >
-            ← Back to the plan
-          </button>
-        </section>
+        <Game plan={plan} onExit={() => setPlan(null)} />
       ) : (
         <BudgetSetup onStart={setPlan} />
       )}

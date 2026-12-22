@@ -15,6 +15,7 @@ export type Effects = Partial<Stats>; // deltas, e.g. { money: -12, stress: 5 }
 export type Choice = { label: string; effects: Effects; note?: string };
 
 export type GameEvent = {
+  id?: string; // deck card id, so a card is not repeated
   day: number;
   kind: "daily" | "social" | "shock";
   title: string;
