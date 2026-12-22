@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Broke Till Friday 💸
 
-## Getting Started
+**Survive one month as an international student in Penang.**
+Daily costs, friends, and the surprises nobody budgets for: visa renewal, a hospital visit, a dead laptop.
 
-First, run the development server:
+▶️ **Play:** https://broke-till-friday.vercel.app
+👥 **Team FENIX:** Bekhzodbek Akhmadaliev · Salma Gulzari
+🏁 Built in 6 hours for **LARPATHON** (22 Dec 2026)
+
+---
+
+## The real problem
+
+We are international students in Penang, Malaysia. Every month we get a fixed allowance. Food, buses,
+Grab rides, data and printing eat most of it, and friends' invitations eat the rest. Then something
+sudden happens: the **student visa must be renewed**, someone ends up at the **hospital (KMC)**, the
+laptop dies before a deadline. Without savings, one surprise breaks the whole month.
+
+## How the game shows it, and how you handle it
+
+| Game element | The problem | How you handle it |
+|---|---|---|
+| **Allowance & AI budget plan** | Everyone gets a different amount | Type yours (or skip for the RM 400 demo student). The AI splits it into a daily budget, an emergency fund and savings |
+| **Wallet + emergency fund** | Daily money and "surprise money" get mixed up | Two separate pots. Overspend and the game quietly takes it from your fund |
+| **Meal choice every day** | Cheap costs energy, easy costs money | Cook (cheap, tiring), mamak (social), Grab Food (comfort, expensive) |
+| **Stress & energy bars** | Saving money costs sanity too | Stress 100 = burnout. Energy 0 = you collapse and pay for a KMC visit |
+| **Event cards with a 35 s timer** | Life doesn't wait for you to decide | Pick in time, or you go along with the first option |
+| **Shocks** | Visa renewal, KMC, broken laptop | Pay from the fund, earn extra, or ask to pay in instalments |
+| **Payday (day 30)** | Did you make it? | Score, stars, and an AI coach's review of your month |
+
+**The twist:** the game is never the same twice, because an AI writes it around *your* money.
+
+## Where the AI is (it runs the game, not a side chat)
+
+Five AI roles, each returning **structured JSON that drives the UI**:
+
+1. **Budget Planner** (`/api/plan`): splits your allowance into 7 buckets with Penang prices and tips for that exact amount.
+2. **Game Master** (`/api/event`): writes the next event cards from your current wallet, fund, stress, energy and recent choices. Low on money? It brings temptations *and* ways to earn. Stressed? Social invitations that cost money.
+3. **Crisis Advisor** (`/api/advise`): when a shock is coming, it writes 3 recovery plans from your numbers (use the fund, extra shifts, instalments).
+   - **Tool use:** every plan is run through `simulate_plan`, the game's own month simulator, which checks whether you can still reach day 30.
+   - **Agent loop:** if no plan survives, the advisor gets the simulation results and revises its plans.
+4. **Coach** (`/api/coach`): at the end, reads your whole month and gives an honest review with real-life tips.
+5. **Prices that fit you:** every AI prompt includes your price level, so a RM 400 student and a RM 1,500 student get different worlds.
+
+**The player never waits for the AI.** The browser asks for cards and crisis plans a few days ahead (`lib/ai-director.ts`).
+
+**AI output is never trusted blindly:**
+- Every reply is parsed and checked.
+- Amounts are clamped to sane ranges.
+- Budget buckets always add up to the allowance, and the emergency fund never drops below 10%.
+- Crisis plans must pay the full cost.
+
+If the AI is busy, the game falls back to a hand-written deck and built-in plans, so it is always playable.
+
+### Models used (all free)
+
+| Order | Provider | Model |
+|---|---|---|
+| 1 | Google Gemini API (free tier) | `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.5-flash`, `gemini-flash-latest` |
+| 2 | OpenRouter (free models) | `nvidia/nemotron-3.5-super-vl:free`, `recursive/flint-v1.1:free`, `openrouter/free`, and others |
+
+The client tries them in order and moves on when one is busy (HTTP 429) or slow.
+
+## Scoring
+
+- **Lose:** the wallet and the fund are both empty (**broke**), or stress reaches 100 (**burnout**).
+- **Win:** reach day 30.
+- **Points:** money kept (wallet + fund + savings) × 2, plus calm (100 − stress) × 3, plus energy.
+- **Stars:**
+  - ★★★ keep 25% of the allowance with stress under 60
+  - ★★ keep 10%
+  - ★ survive
+
+**Balance was tested by simulating thousands of runs:**
+- A careful player wins about 88–93% of the time.
+- A random player wins about 20–45%.
+- Always ordering Grab, or cooking every single day, always loses. That is the lesson: balance.
+
+## Tech
+
+- **Next.js 16** (App Router), **React 19**, **TypeScript**, **Tailwind CSS 4**, deployed on **Vercel**.
+- **Game engine** (`lib/engine.ts`): pure functions, testable without a browser.
+- **Event deck:** 20 hand-written Penang cards (`lib/deck.ts`).
+- **AI client** (`lib/ai.ts`): provider and model fallback chain with timeouts and JSON checking.
+
+### Run it locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Optional keys go in `.env.local`. Never commit them. Without keys the game still runs, using the deck and the built-in plans.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+GEMINI_API_KEY=...
+OPENROUTER_API_KEY=...
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Known limits
 
-## Learn More
+- Free AI tiers can be slow or rate-limited at busy times. The game then uses its own deck and plans, so the cards are less personal.
+- Prices are realistic for Penang students but simplified. Rent is assumed to be paid separately.
+- One month, one player. No saved progress.
 
-To learn more about Next.js, take a look at the following resources:
+## How we worked
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+We followed an **incremental model** (see [`docs/PLAN.md`](docs/PLAN.md)). Each increment ended playable and deployed:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+0. Setup
+1. Core game loop
+2. AI Game Master and Crisis Advisor
+3. Design and sound
+4. AI Coach
 
-## Deploy on Vercel
+An AI coding assistant helped us write code, as the LARPATHON rules allow.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Team:**
+- **Bekhzodbek Akhmadaliev:** AI integration, backend, game engine
+- **Salma Gulzari:** frontend, testing, deployment
